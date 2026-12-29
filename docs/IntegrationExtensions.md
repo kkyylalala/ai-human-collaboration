@@ -1,6 +1,6 @@
 # 集成扩展接口与兼容说明（主应用接入）
 
-> 2026-12-29。以下能力为独立主应用（工程工具箱）接入本基座时增加的**向后兼容增量**。现有 Demo、Examples、原 56 项测试与 `ITaskManager` 既有方法保持可用（Provider/Model 重构、模型列表发现与交互协议增量后总计 127 项）；默认创建策略允许所有请求，旧数据库自动增量升级。
+> 2026-12-29。以下能力为独立主应用（工程工具箱）接入本基座时增加的**向后兼容增量**。现有 Demo、Examples、原 56 项测试与 `ITaskManager` 既有方法保持可用（Provider/Model 重构、模型列表发现、交互协议与 Provider 自定义 Header 增量后总计 139 项）；默认创建策略允许所有请求，旧数据库自动增量升级。
 
 ## 1. 任务来源与业务上下文
 
@@ -117,9 +117,9 @@ CreationContentTemplate     // DataTemplate?
 
 ## 7. 验证
 
-- AI 基座 Debug/Release 构建 **0 警告 / 0 错误**；Debug/Release 非 live 测试 **127/127** 通过。历史阶段带 `AI_HUMAN_COLLAB_RUN_LIVE=1` 与 `DFRD_API_API_KEY` 为 61/61；Provider/Model 重构及 2026-12-29 模型列表增量验证时外部 Tokenhub 返回 HTTP 503，未将当次 live 测试标记为通过。同日后续主应用交互闭环真实验证中 TokenHub 已恢复 HTTP 200；AI 基座自身 opt-in live 测试未重复执行。
+- AI 基座 Debug/Release 构建 **0 警告 / 0 错误**；Debug/Release 非 live 测试 **139/139** 通过。历史阶段带 `AI_HUMAN_COLLAB_RUN_LIVE=1` 与 `DFRD_API_API_KEY` 为 61/61；Provider/Model 重构及模型列表发现历史验证时外部 Tokenhub 返回 HTTP 503，未将当次 live 测试标记为通过。同日后续主应用交互闭环与 OpenCodeGo Provider 真实 Responses 请求由主应用验证成功；AI 基座自身 opt-in live 测试未重复执行。
 - 新增测试覆盖来源/快照/调用记录、创建策略、开始前切换与策略校验、快照解析、旧库升级、真实模型形态问题信封与交互恢复。
-- 集成增量时为 56/56；长回复修复新增 5 项测试为 61/61；Provider/Model 重构新增 27 项（四协议 Adapter 21 项 + 任务推理 6 项）为 88/88；模型列表发现新增 10 个用例为 98/98；交互意图协议新增 28 个用例（`ModelInteractionProtocolTests`）+ 1 个完成保护测试（`TaskCompletionGuardTests`）为 127/127。
+- 集成增量时为 56/56；长回复修复新增 5 项测试为 61/61；Provider/Model 重构新增 27 项（四协议 Adapter 21 项 + 任务推理 6 项）为 88/88；模型列表发现新增 10 个用例为 98/98；交互意图协议新增 28 个用例（`ModelInteractionProtocolTests`）+ 1 个完成保护测试（`TaskCompletionGuardTests`）为 127/127；Provider 自定义 Header 与任务会话新增 12 个用例（`ModelRequestHeaderTests` 8、`TaskSessionHeaderTests` 3、列表 Header 1）为 139/139。
 - 主应用集成结果见主应用仓库 `docs/AiIntegrationTestReport.md`。
 
 ## 8. 兼容性注意
@@ -161,3 +161,13 @@ CreationContentTemplate     // DataTemplate?
 - `TaskEngine.RunTaskAsync` 在提交 Completed 前检查该任务是否仍有 Pending 交互；若有则取消交互并抛 `TaskExecutionException`（任务 Failed），`FailRunAsync` 清空 PendingInteractionId。`TaskContextManager.AppendInteractionRequestAsync` 请求消息包含 Form 字段/约束，便于历史查看。
 - WPF：交互字段模板显示必填 `*`；提交校验失败时保留原交互卡片、输入与 ValidationError；工作空间加载交互历史状态并显示“等待回答/已回答/已批准/已拒绝/已取消/已过期”。
 - 测试与已验证流程：`ModelInteractionProtocolTests` 28 个用例、`TaskCompletionGuardTests`；主应用集成测试覆盖 Scripted Provider 完整加法交互、直接完成/多轮、真实 `ModelProtocolProvider` HTTP 轨迹、summary-only fallback、混合字段 Form、格式异常失败、取消旧交互、重启恢复与 Workspace ViewModel。主应用真实 TokenHub 端到端已完成（返回表单问题，回答 12/35/8 后得到 55，生成 assistant-answer.md）；实际验证记录位于主应用 `docs/diagnostics/ai-interaction-flow/`。
+
+## 13. Provider 自定义 HTTP Header 与任务会话 ID（2026-12-29）
+
+- **数据契约**：`ModelRequestHeader`（`Name` / `Value` / `ValueSource=Static|SessionId`）、`ModelResolvedRequestHeader` 与 `ModelRequestHeaderRules`；`ModelRequest.SessionId`、`ModelProfileSnapshot.CustomHeaders`、`ModelProtocolModelOptions.CustomHeaders`、`ModelProtocolCallContext.CustomHeaders`；`ModelListingContext.CustomHeaders/SessionId`。
+- **校验**：名称符合 HTTP token、去重、最多 64 个；静态值禁止 CR/LF/控制字符并限长；`SessionId` 值必须为空；禁止 Authorization/Proxy-Authorization/协议认证头/Accept/内容与传输保留 Header。失败消息只引用 Header 名称，不回显敏感值。
+- **解析与注入**：`ModelProtocolProvider` 每次调用按 `ModelRequest.SessionId` 解析；Provider 在 Adapter 构造 `HttpRequestMessage` 后、发送前用 `ProtocolRequestHelpers.ApplyCustomHeaders` 写入 `request.Headers`；不写入 Body、不替换 Authorization。未配置时保持协议原有请求。模型发现同样通过该路径发送 Provider Header。
+- **会话**：`TaskEngine` 始终使用 `ModelSessionIds.ForTask(task.TaskId)`（持久化 TaskId 的 `D` 格式），不新增会话存储；同任务多轮、用户交互恢复、暂停/恢复、重启后不变，任务间隔离。连接测试与模型发现使用独立 `CreateEphemeral()` GUID；连接测试结束清除局部引用，临时 ID 不落盘。`ModelProfileSnapshot.CustomHeaders` 中的动态项 `Value` 恒为空。
+- **脱敏**：HTTP/流式/网络错误对 API Key、静态 Header 值与当前 Session ID 做脱敏；日志不记录 Header 值；调用记录/消息不加入 Header 或 Session ID。
+- **主应用接入**：`AiProvider.CustomHeaders` 与 `AiModelTestRequest/DiscoveryRequest.CustomHeaders`；`AiModelProviders.custom_headers_json` 幂等新增列；设置页以 `名称: 值` 编辑，`{sessionId}` 作为完整值绑定 `SessionId`；连接测试/模型发现为每次临时请求提供独立会话。OpenCodeGo 示例：`x-opencode-session: {sessionId}`，不需要改动任何协议专用调用引擎。
+- **测试与真实验证**：AI 基座新增 12 个用例（`ModelRequestHeaderTests` 8、`TaskSessionHeaderTests` 3、模型列表 Header 1）验证实际 HTTP Header、两类 OpenAI 协议、流式、Body/Authorization 隔离、错误脱敏、任务多轮/暂停/重启与连接测试临时会话；主应用另有对应集成测试与真实 OpenCodeGo 验证。

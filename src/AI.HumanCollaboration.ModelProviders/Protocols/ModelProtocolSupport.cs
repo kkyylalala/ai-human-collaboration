@@ -20,6 +20,8 @@ public sealed record ModelProtocolModelOptions
     public int TimeoutSeconds { get; init; } = 120;
     public ModelReasoningMapping? ReasoningMapping { get; init; }
     public bool UseResponseFormat { get; init; } = true;
+    /// <summary>Provider-owned request headers. Dynamic session headers contain no resolved value.</summary>
+    public IReadOnlyList<ModelRequestHeader> CustomHeaders { get; init; } = [];
 }
 
 public sealed record ModelProtocolCallContext
@@ -33,6 +35,8 @@ public sealed record ModelProtocolCallContext
     public ModelReasoningMapping? ReasoningMapping { get; init; }
     public bool IsStreaming { get; init; }
     public ModelOutputFormat OutputFormat { get; init; } = ModelOutputFormat.Text;
+    /// <summary>Headers resolved for this request only. Never persist or log these values.</summary>
+    public IReadOnlyList<ModelResolvedRequestHeader> CustomHeaders { get; init; } = [];
 }
 
 public interface IModelProtocolAdapter
@@ -196,6 +200,20 @@ internal static class ProtocolRequestHelpers
 
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         return request;
+    }
+
+    public static void ApplyCustomHeaders(
+        HttpRequestMessage request,
+        IReadOnlyList<ModelResolvedRequestHeader> customHeaders)
+    {
+        foreach (var header in customHeaders)
+        {
+            if (!request.Headers.TryAddWithoutValidation(header.Name, header.Value)
+                || !request.Headers.Contains(header.Name))
+            {
+                throw new ModelConfigurationException($"无法应用模型 Provider 的自定义请求头“{header.Name}”。");
+            }
+        }
     }
 
     public static Uri BuildUri(string baseUrl, string suffix, bool stream, string? streamQuery = null)

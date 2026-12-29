@@ -31,6 +31,11 @@ public sealed class ModelProtocolProvider : IModelStreamingProvider
         _adapter = adapter ?? ProtocolModelAdapters.Resolve(options.Protocol);
         _logger = logger;
         _timeoutSeconds = Math.Max(1, options.TimeoutSeconds);
+        var headerError = ModelRequestHeaderRules.GetValidationError(options.CustomHeaders);
+        if (headerError is not null)
+        {
+            throw new ModelConfigurationException(headerError);
+        }
     }
 
     public string ProviderId => string.IsNullOrWhiteSpace(_options.ProviderId) ? _adapter.ProtocolId : _options.ProviderId;
@@ -45,11 +50,12 @@ public sealed class ModelProtocolProvider : IModelStreamingProvider
         try
         {
             using var httpRequest = _adapter.CreateRequest(request, context);
+            ProtocolRequestHelpers.ApplyCustomHeaders(httpRequest, context.CustomHeaders);
             using var response = await _httpClient.SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
                 var errorBody = await response.Content.ReadAsStringAsync(timeoutCts.Token).ConfigureAwait(false);
-                throw CreateHttpError(response, errorBody, apiKey);
+                throw CreateHttpError(response, errorBody, apiKey, context.CustomHeaders);
             }
 
             _logger?.LogInformation("Model call completed providerId={ProviderId} protocol={Protocol} model={Model}.", ProviderId, _options.Protocol, context.ModelName);
@@ -63,8 +69,8 @@ public sealed class ModelProtocolProvider : IModelStreamingProvider
         {
             var category = ModelProviderErrorClassifier.FromException(exception);
             var message = category == ModelProviderErrorCategory.Dns
-                ? $"DNS 解析失败，无法连接模型服务：{Redact(Shorten(exception.Message), apiKey)}"
-                : $"网络连接失败，无法连接模型服务：{Redact(Shorten(exception.Message), apiKey)}";
+                ? $"DNS 解析失败，无法连接模型服务：{Redact(Shorten(exception.Message), apiKey, context.CustomHeaders)}"
+                : $"网络连接失败，无法连接模型服务：{Redact(Shorten(exception.Message), apiKey, context.CustomHeaders)}";
             throw new ModelProviderException(message, isNetworkError: true, inner: exception, category: category);
         }
     }
@@ -82,11 +88,12 @@ public sealed class ModelProtocolProvider : IModelStreamingProvider
         try
         {
             using var httpRequest = _adapter.CreateRequest(request, context);
+            ProtocolRequestHelpers.ApplyCustomHeaders(httpRequest, context.CustomHeaders);
             response = await _httpClient.SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
                 var errorBody = await response.Content.ReadAsStringAsync(timeoutCts.Token).ConfigureAwait(false);
-                var error = CreateHttpError(response, errorBody, apiKey);
+                var error = CreateHttpError(response, errorBody, apiKey, context.CustomHeaders);
                 response.Dispose();
                 throw error;
             }
@@ -100,8 +107,8 @@ public sealed class ModelProtocolProvider : IModelStreamingProvider
             var category = ModelProviderErrorClassifier.FromException(exception);
             throw new ModelProviderException(
                 category == ModelProviderErrorCategory.Dns
-                    ? $"DNS 解析失败，无法连接模型服务：{Redact(Shorten(exception.Message), apiKey)}"
-                    : $"网络连接失败，无法连接模型服务：{Redact(Shorten(exception.Message), apiKey)}",
+                    ? $"DNS 解析失败，无法连接模型服务：{Redact(Shorten(exception.Message), apiKey, context.CustomHeaders)}"
+                    : $"网络连接失败，无法连接模型服务：{Redact(Shorten(exception.Message), apiKey, context.CustomHeaders)}",
                 isNetworkError: true,
                 inner: exception,
                 category: category);
@@ -146,7 +153,7 @@ public sealed class ModelProtocolProvider : IModelStreamingProvider
                 {
                     var category = ModelProviderErrorClassifier.FromException(exception);
                     throw new ModelProviderException(
-                        $"流式读取失败：{Redact(Shorten(exception.Message), apiKey)}",
+                        $"流式读取失败：{Redact(Shorten(exception.Message), apiKey, context.CustomHeaders)}",
                         isNetworkError: true,
                         inner: exception,
                         category: category);
@@ -181,6 +188,7 @@ public sealed class ModelProtocolProvider : IModelStreamingProvider
             }
         }
 
+        var resolvedHeaders = ModelRequestHeaderRules.Resolve(_options.CustomHeaders, request.SessionId);
         return new ModelProtocolCallContext
         {
             Protocol = _options.Protocol,
@@ -192,16 +200,21 @@ public sealed class ModelProtocolProvider : IModelStreamingProvider
             ReasoningMapping = mapping,
             IsStreaming = streaming,
             OutputFormat = request.OutputFormat,
+            CustomHeaders = resolvedHeaders,
         };
     }
 
-    private ModelProviderException CreateHttpError(HttpResponseMessage response, string body, string apiKey)
+    private ModelProviderException CreateHttpError(
+        HttpResponseMessage response,
+        string body,
+        string apiKey,
+        IReadOnlyList<ModelResolvedRequestHeader> customHeaders)
     {
         var category = ModelProviderErrorClassifier.FromHttp(response.StatusCode, body);
         var status = (int)response.StatusCode;
         var label = ModelProviderErrorClassifier.CategoryDisplayName(category);
         return new ModelProviderException(
-            $"模型服务返回 HTTP {status}（{label}）：{Redact(Shorten(body, 2000), apiKey)}",
+            $"模型服务返回 HTTP {status}（{label}）：{Redact(Shorten(body, 2000), apiKey, customHeaders)}",
             status,
             category: category);
     }
@@ -217,8 +230,29 @@ public sealed class ModelProtocolProvider : IModelStreamingProvider
         return key;
     }
 
-    private static string Redact(string text, string secret) =>
-        string.IsNullOrEmpty(secret) ? text : text.Replace(secret, "[REDACTED]", StringComparison.Ordinal);
+    private static string Redact(
+        string text,
+        string secret,
+        IReadOnlyList<ModelResolvedRequestHeader>? customHeaders = null)
+    {
+        var redacted = string.IsNullOrEmpty(secret)
+            ? text
+            : text.Replace(secret, "[REDACTED]", StringComparison.Ordinal);
+        if (customHeaders is null)
+        {
+            return redacted;
+        }
+
+        foreach (var header in customHeaders.OrderByDescending(item => item.Value.Length))
+        {
+            if (header.Value.Length > 0)
+            {
+                redacted = redacted.Replace(header.Value, "[REDACTED]", StringComparison.Ordinal);
+            }
+        }
+
+        return redacted;
+    }
 
     private static string Shorten(string value, int max = 500) =>
         value.Length <= max ? value : value[..max] + "…";

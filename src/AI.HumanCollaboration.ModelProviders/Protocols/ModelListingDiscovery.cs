@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using AI.HumanCollaboration.Abstractions.Common;
+using AI.HumanCollaboration.Abstractions.Models;
 using Microsoft.Extensions.Logging;
 
 namespace AI.HumanCollaboration.ModelProviders.Protocols;
@@ -12,6 +13,8 @@ public sealed record ModelListingContext
     public string BaseUrl { get; init; } = string.Empty;
     public string ApiKey { get; init; } = string.Empty;
     public int TimeoutSeconds { get; init; } = 120;
+    public IReadOnlyList<ModelRequestHeader> CustomHeaders { get; init; } = [];
+    public string? SessionId { get; init; }
 }
 
 public sealed record ModelListingItem
@@ -87,11 +90,21 @@ public sealed class ProtocolModelListingService
             };
         }
 
+        IReadOnlyList<ModelResolvedRequestHeader> resolvedHeaders;
+        try
+        {
+            resolvedHeaders = ModelRequestHeaderRules.Resolve(context.CustomHeaders, context.SessionId);
+        }
+        catch (ModelConfigurationException exception)
+        {
+            return Failure(exception.Message);
+        }
+
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutCts.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, context.TimeoutSeconds)));
         try
         {
-            return await adapter.ListAsync(context, _httpClient, timeoutCts.Token).ConfigureAwait(false);
+            return await adapter.ListAsync(context, resolvedHeaders, _httpClient, timeoutCts.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -102,14 +115,17 @@ public sealed class ProtocolModelListingService
             var category = ModelProviderErrorClassifier.FromException(exception);
             return Failure(
                 category == ModelProviderErrorCategory.Dns
-                    ? $"DNS 解析失败，无法获取模型列表：{exception.Message}"
-                    : $"网络连接失败，无法获取模型列表：{exception.Message}",
+                    ? $"DNS 解析失败，无法获取模型列表：{RedactAndShorten(exception.Message, context.ApiKey, resolvedHeaders)}"
+                    : $"网络连接失败，无法获取模型列表：{RedactAndShorten(exception.Message, context.ApiKey, resolvedHeaders)}",
                 category);
         }
         catch (Exception exception)
         {
-            _logger?.LogWarning(exception, "Model list discovery failed protocol={Protocol}.", context.Protocol);
-            return Failure($"获取模型列表失败：{exception.Message}");
+            _logger?.LogWarning(
+                "Model list discovery failed protocol={Protocol} errorType={ErrorType}.",
+                context.Protocol,
+                exception.GetType().Name);
+            return Failure($"获取模型列表失败：{RedactAndShorten(exception.Message, context.ApiKey, resolvedHeaders)}");
         }
     }
 
@@ -123,24 +139,33 @@ public sealed class ProtocolModelListingService
     private interface IModelListingAdapter
     {
         ModelApiProtocol Protocol { get; }
-        Task<ModelListingResult> ListAsync(ModelListingContext context, HttpClient httpClient, CancellationToken cancellationToken);
+        Task<ModelListingResult> ListAsync(
+            ModelListingContext context,
+            IReadOnlyList<ModelResolvedRequestHeader> customHeaders,
+            HttpClient httpClient,
+            CancellationToken cancellationToken);
     }
 
     private sealed class OpenAiModelListingAdapter(ModelApiProtocol protocol) : IModelListingAdapter
     {
         public ModelApiProtocol Protocol => protocol;
 
-        public async Task<ModelListingResult> ListAsync(ModelListingContext context, HttpClient httpClient, CancellationToken cancellationToken)
+        public async Task<ModelListingResult> ListAsync(
+            ModelListingContext context,
+            IReadOnlyList<ModelResolvedRequestHeader> customHeaders,
+            HttpClient httpClient,
+            CancellationToken cancellationToken)
         {
             var baseUrl = context.BaseUrl.Trim().TrimEnd('/');
             var uri = new Uri(baseUrl.EndsWith("/models", StringComparison.OrdinalIgnoreCase) ? baseUrl : baseUrl + "/models");
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", context.ApiKey);
+            ProtocolRequestHelpers.ApplyCustomHeaders(request, customHeaders);
             using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
             var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
-                return MapHttpFailure(response.StatusCode, body, context.ApiKey, "OpenAI 兼容服务");
+                return MapHttpFailure(response.StatusCode, body, context.ApiKey, customHeaders, "OpenAI 兼容服务");
             }
 
             try
@@ -191,7 +216,11 @@ public sealed class ProtocolModelListingService
     {
         public ModelApiProtocol Protocol => ModelApiProtocol.AnthropicMessages;
 
-        public async Task<ModelListingResult> ListAsync(ModelListingContext context, HttpClient httpClient, CancellationToken cancellationToken)
+        public async Task<ModelListingResult> ListAsync(
+            ModelListingContext context,
+            IReadOnlyList<ModelResolvedRequestHeader> customHeaders,
+            HttpClient httpClient,
+            CancellationToken cancellationToken)
         {
             var baseUrl = context.BaseUrl.Trim().TrimEnd('/');
             var endpoint = baseUrl.EndsWith("/models", StringComparison.OrdinalIgnoreCase) ? baseUrl : baseUrl + "/models";
@@ -203,11 +232,12 @@ public sealed class ProtocolModelListingService
                 using var request = new HttpRequestMessage(HttpMethod.Get, endpoint + "?" + query);
                 request.Headers.TryAddWithoutValidation("x-api-key", context.ApiKey);
                 request.Headers.TryAddWithoutValidation("anthropic-version", "2023-06-01");
+                ProtocolRequestHelpers.ApplyCustomHeaders(request, customHeaders);
                 using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
                 var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
                 if (!response.IsSuccessStatusCode)
                 {
-                    return MapHttpFailure(response.StatusCode, body, context.ApiKey, "Anthropic Messages 服务");
+                    return MapHttpFailure(response.StatusCode, body, context.ApiKey, customHeaders, "Anthropic Messages 服务");
                 }
 
                 try
@@ -263,7 +293,11 @@ public sealed class ProtocolModelListingService
     {
         public ModelApiProtocol Protocol => ModelApiProtocol.GoogleGemini;
 
-        public async Task<ModelListingResult> ListAsync(ModelListingContext context, HttpClient httpClient, CancellationToken cancellationToken)
+        public async Task<ModelListingResult> ListAsync(
+            ModelListingContext context,
+            IReadOnlyList<ModelResolvedRequestHeader> customHeaders,
+            HttpClient httpClient,
+            CancellationToken cancellationToken)
         {
             var baseUrl = context.BaseUrl.Trim().TrimEnd('/');
             var endpoint = baseUrl.EndsWith("/models", StringComparison.OrdinalIgnoreCase) ? baseUrl : baseUrl + "/models";
@@ -274,11 +308,12 @@ public sealed class ProtocolModelListingService
                 var query = "pageSize=1000" + (pageToken is null ? string.Empty : "&pageToken=" + Uri.EscapeDataString(pageToken));
                 using var request = new HttpRequestMessage(HttpMethod.Get, endpoint + "?" + query);
                 request.Headers.TryAddWithoutValidation("x-goog-api-key", context.ApiKey);
+                ProtocolRequestHelpers.ApplyCustomHeaders(request, customHeaders);
                 using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
                 var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
                 if (!response.IsSuccessStatusCode)
                 {
-                    return MapHttpFailure(response.StatusCode, body, context.ApiKey, "Google Gemini 服务");
+                    return MapHttpFailure(response.StatusCode, body, context.ApiKey, customHeaders, "Google Gemini 服务");
                 }
 
                 try
@@ -365,7 +400,12 @@ public sealed class ProtocolModelListingService
         Message = models.Count == 0 ? "接口调用成功，但返回的模型列表为空；可手动新增 Model。" : $"获取到 {models.Count} 个模型。",
     };
 
-    private static ModelListingResult MapHttpFailure(HttpStatusCode statusCode, string body, string apiKey, string serviceName)
+    private static ModelListingResult MapHttpFailure(
+        HttpStatusCode statusCode,
+        string body,
+        string apiKey,
+        IReadOnlyList<ModelResolvedRequestHeader> customHeaders,
+        string serviceName)
     {
         var status = (int)statusCode;
         if (statusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotImplemented)
@@ -383,7 +423,7 @@ public sealed class ProtocolModelListingService
         return new ModelListingResult
         {
             Status = ModelListingStatus.Failed,
-            Message = $"模型列表请求返回 HTTP {status}（{ModelProviderErrorClassifier.CategoryDisplayName(category)}）：{RedactAndShorten(body, apiKey)}",
+            Message = $"模型列表请求返回 HTTP {status}（{ModelProviderErrorClassifier.CategoryDisplayName(category)}）：{RedactAndShorten(body, apiKey, customHeaders)}",
             StatusCode = status,
             Category = category,
         };
@@ -396,9 +436,23 @@ public sealed class ProtocolModelListingService
         Category = ModelProviderErrorCategory.ProtocolMismatch,
     };
 
-    private static string RedactAndShorten(string body, string key)
+    private static string RedactAndShorten(
+        string body,
+        string key,
+        IReadOnlyList<ModelResolvedRequestHeader>? customHeaders = null)
     {
         var redacted = string.IsNullOrEmpty(key) ? body : body.Replace(key, "[REDACTED]", StringComparison.Ordinal);
+        if (customHeaders is not null)
+        {
+            foreach (var header in customHeaders.OrderByDescending(item => item.Value.Length))
+            {
+                if (header.Value.Length > 0)
+                {
+                    redacted = redacted.Replace(header.Value, "[REDACTED]", StringComparison.Ordinal);
+                }
+            }
+        }
+
         return redacted.Length <= 1000 ? redacted : redacted[..1000] + "…";
     }
 }

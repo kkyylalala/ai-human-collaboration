@@ -40,6 +40,11 @@ public sealed record ModelToolDefinition
 public sealed record ModelRequest
 {
     public string ModelName { get; init; } = string.Empty;
+    /// <summary>
+    /// Stable session identifier for this task's model calls. Engine-driven tasks use the persisted
+    /// task id; standalone connection tests use a short-lived generated identifier.
+    /// </summary>
+    public string? SessionId { get; init; }
     public IReadOnlyList<ChatMessage> Messages { get; init; } = [];
     public double? Temperature { get; init; }
     public double? TopP { get; init; }
@@ -125,6 +130,11 @@ public sealed record ModelProfileSnapshot
     public ModelReasoningConfiguration? ReasoningConfiguration { get; init; }
     public ModelCapabilities? Capabilities { get; init; }
     public ModelParameters? ModelParameters { get; init; }
+    /// <summary>
+    /// Provider-owned custom header configuration captured with the task. Dynamic SessionId
+    /// headers contain no resolved session value; it is generated from the task at call time.
+    /// </summary>
+    public IReadOnlyList<ModelRequestHeader>? CustomHeaders { get; init; }
     public int ProviderVersion { get; init; }
     public int ConfigurationVersion { get; init; }
     public DateTime? SnapshotTime { get; init; }

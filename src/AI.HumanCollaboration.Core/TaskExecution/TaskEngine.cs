@@ -776,6 +776,9 @@ public sealed class TaskEngine : ITaskManager, IInteractionService, IAiEngineRun
         var request = new ModelRequest
         {
             ModelName = selection.ModelName,
+            // TaskId is the task's persisted session id. Reusing it guarantees every model turn,
+            // interaction resume, pause/resume and process restart keeps the same id.
+            SessionId = ModelSessionIds.ForTask(task.TaskId),
             Messages = messages,
             Temperature = selection.Temperature ?? selection.ModelParameters?.Temperature,
             TopP = selection.ModelParameters?.TopP,

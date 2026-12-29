@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using AI.HumanCollaboration.Abstractions.Common;
+using AI.HumanCollaboration.Abstractions.Models;
 using AI.HumanCollaboration.ModelProviders.Protocols;
 using Xunit;
 
@@ -160,6 +161,37 @@ public sealed class ModelListingDiscoveryTests
         Assert.Equal(ModelListingStatus.Failed, result.Status);
         Assert.Equal(ModelProviderErrorCategory.Dns, result.Category);
         Assert.Contains("DNS", result.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ListingRequest_AppliesProviderCustomHeadersWithCurrentSession()
+    {
+        var sessionId = Guid.NewGuid().ToString("D");
+        var handler = new ListingHandler(_ => Json(HttpStatusCode.OK, """{"data":[{"id":"model-a"}]}"""));
+        var service = new ProtocolModelListingService(new HttpClient(handler));
+        var result = await service.ListAsync(new ModelListingContext
+        {
+            Protocol = ModelApiProtocol.OpenAiResponses,
+            BaseUrl = "https://opencodego.test/v1",
+            ApiKey = "listing-secret",
+            SessionId = sessionId,
+            CustomHeaders =
+            [
+                new ModelRequestHeader
+                {
+                    Name = "x-opencode-session",
+                    ValueSource = ModelRequestHeaderValueSource.SessionId,
+                },
+                new ModelRequestHeader { Name = "X-Tenant", Value = "listing-tenant" },
+            ],
+        }, CancellationToken.None);
+
+        Assert.Equal(ModelListingStatus.Success, result.Status);
+        var captured = Assert.Single(handler.Requests);
+        Assert.Equal(sessionId, captured.Headers.GetValueOrDefault("x-opencode-session"));
+        Assert.Equal("listing-tenant", captured.Headers.GetValueOrDefault("X-Tenant"));
+        Assert.Equal("Bearer listing-secret", captured.Authorization);
+        Assert.Equal("https://opencodego.test/v1/models", captured.Uri.ToString());
     }
 
     private static HttpResponseMessage Json(HttpStatusCode status, string body) => new(status)

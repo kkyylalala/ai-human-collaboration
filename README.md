@@ -19,7 +19,7 @@
 | 任务生命周期 | `Created / Pending / Running / WaitingForUser / WaitingForApproval / Paused / Completed / Failed / Cancelled`；集中式 `TaskStateMachine` 拒绝非法流转；同一 TaskId 在等待回答/审批/重启后保持不变。 |
 | 任务定义 | `TaskDefinition` 包含基本信息、输入 JSON Schema、Prompt（角色/目标/背景/原则/步骤/约束/输出要求/补充/模板）、交互策略、输出 Schema、工具及权限、版本。每个任务保存完整定义版本快照，后续定义升级不改变既有任务。 |
 | Prompt | `PromptRenderer` 支持 `${TaskName}`、`${TaskDescription}`、`${ProjectContext}`、`${InputContent}`、`${Input.*}`、`${Context.*}` 等注入，并递归展开 Prompt 段落内的引用。 |
-| 模型 Provider | 抽象 `IModelProvider` / 可选 `IModelStreamingProvider`；独立协议适配层支持 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages、Google Gemini（请求转换、多轮消息、JSON 输出、工具调用、SSE 流式、Token 用量、错误分类与脱敏）；任务级推理等级映射、能力校验与快照冻结；旧 OpenAI 兼容 Provider/Profile 保持兼容。另有独立于聊天适配器的四协议模型列表发现服务（认证/分页/过滤/脱敏；404/405/501 归为 Unsupported），Anthropic 适配器协调 thinking 预算与 `max_tokens`。 |
+| 模型 Provider | 抽象 `IModelProvider` / 可选 `IModelStreamingProvider`；独立协议适配层支持 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages、Google Gemini（请求转换、多轮消息、JSON 输出、工具调用、SSE 流式、Token 用量、错误分类与脱敏）；任务级推理等级映射、能力校验与快照冻结；可选 Provider 自定义 HTTP Header（静态值或 `SessionId` 动态绑定，发送前注入 Header 而非 Body，不覆盖 Authorization）；旧 OpenAI 兼容 Provider/Profile 保持兼容。另有独立于聊天适配器的四协议模型列表发现服务（认证/分页/过滤/脱敏；404/405/501 归为 Unsupported，并支持 Provider 自定义 Header），Anthropic 适配器协调 thinking 预算与 `max_tokens`。 |
 | 上下文 | 每任务独立持久化消息（系统/用户/AI/工具），类型包含 Text/ToolCall/ToolResult/InteractionRequest/InteractionResponse/Status/Error；上下文由定义快照、输入快照、业务上下文 JSON、消息历史与检查点重建。 |
 | 人机交互 | TextInput、SingleChoice、MultipleChoice、Confirmation、Approval、Form（文本/数字/下拉/单选/多选/日期/日期时间，必填/范围/长度/正则校验）。交互键是任务内幂等键；用户回答关联原交互、加入上下文并恢复同一任务。 |
 | 工具 | `ITool` 统一注册：ToolId、描述、JSON Schema 参数、只读/普通写入/高风险权限；调用前参数校验与任务定义权限检查；高风险工具必须审批。按 `(taskId, stepKey)` 幂等，支持取消、异常反馈和完整工具调用记录。 |
@@ -29,6 +29,7 @@
 | 日志/事件 | `Microsoft.Extensions.Logging` + 可选文件日志；任务状态/消息/交互/工具/模型/成果事件经线程安全 `ITaskEventBus` 通知 UI，订阅者异常不会破坏任务执行。 |
 | WPF UI | 可复用三栏 `AiWorkspaceControl`（任务列表/中间多轮交互与动态交互控件/右侧任务信息、进度、工具、成果）；单任务嵌入式 `AiTaskPanelControl`（TaskId DP）；浅/深色主题、MVVM；界面不持有执行逻辑。Assistant Text 使用原生 WPF Markdown 渲染（标题、列表、表格、代码块、引用、行内格式），长消息在消息区单一纵向滚动内自然扩展；`finish_reason` 命中长度上限时显示“回复可能未完成”警告，不自动续写。 |
 | 交互意图协议 | 统一 `ModelInteractionProtocol` 解析 completed / needs_info / needs_choice / needs_confirmation / failed，校验问题、选项、必填、validation、form fields 后转换为现有 `InteractionRequestDraft`；单问题映射原生交互类型，多问题合并 Form；Warning/异常不静默降级。TaskEngine 禁止存在 Pending 交互的任务进入 Completed。 |
+| Provider 请求头与会话 | `ModelRequestHeader`/`ModelRequestHeaderRules` 管理 Provider 自有 Header；`ModelRequest.SessionId` 由 TaskEngine 使用持久化 TaskId，跨多轮、用户交互、暂停/恢复与应用重启稳定；连接测试/模型发现使用独立临时 Session ID。`ModelProtocolProvider` 在发送前注入 Header；未配置则不发，解析后的动态值不落盘，错误/日志脱敏。 |
 | 示例与 Demo | `AI.HumanCollaboration.Examples` 提供需求导入、AI 建模两个可运行执行器；文档读取（DOCX/受控只读）、模拟 Simulink Adapter 工具；脚本演示 Provider；独立 WPF Demo 与内嵌面板示例宿主。 |
 
 ## 2. 解决方案结构
@@ -44,7 +45,7 @@ AI.HumanCollaboration.sln
 │   ├── AI.HumanCollaboration.Wpf/                三栏工作区、单任务内嵌面板、动态交互控件、Markdown 消息控件、ViewModel、Converter、主题
 │   └── AI.HumanCollaboration.Demo/               独立 WPF Demo（不被打包为引擎库依赖）
 ├── tests/
-│   └── AI.HumanCollaboration.Tests/              xUnit v3 + Microsoft Testing Platform（127 用例）
+│   └── AI.HumanCollaboration.Tests/              xUnit v3 + Microsoft Testing Platform（139 用例）
 ├── docs/                                         架构、核心接口、Demo 指南、开发报告、诊断日志、真实 UI 截图
 ├── samples/                                      requirements-input.docx 示例文档
 └── artifacts/                                    publish/、release/（本地发布包与 SHA-256，不纳入 Git）
@@ -139,7 +140,7 @@ dotnet build AI.HumanCollaboration.sln -c Release --nologo
 dotnet tests\AI.HumanCollaboration.Tests\bin\Release\net9.0\AI.HumanCollaboration.Tests.dll
 ```
 
-结果：**127/127 通过**（Debug、Release 均 0 失败、0 跳过；2026-12-29 交互意图协议增量后，非 live 模式）。opt-in 的真实网络检查在设置 `AI_HUMAN_COLLAB_RUN_LIVE=1` 与 `DFRD_API_API_KEY` 后会对指定端点发起真实 `/chat/completions` 调用；未设置时不发网络请求直接返回。历史阶段长回复修复后 Debug/Release 带 live 标志曾均 61/61 通过；Provider/Model 重构与 2026-12-29 模型列表发现增量验证时外部 Tokenhub 曾返回 HTTP 503，未将当时的 live 测试标记为通过。2026-12-29 后续主应用交互闭环实际运行中 TokenHub 已恢复 HTTP 200，真实模型针对加法任务的 needs_info → Form 交互 → 回答 → completed 全链路成功（见主应用修复报告）；AI 基座自身的 opt-in live 测试未在该轮另行执行，127 项为本地确定性测试 + 协议模拟测试结果。上一轮 Provider/Model 重构新增 27 项、模型列表发现新增 10 项；本轮新增 29 项：`ModelInteractionProtocolTests` 28 个用例（状态、交互意图、选项/字段/validation、summary-only 回退与异常格式）与 `TaskCompletionGuardTests` 1 个（Pending 交互时执行器不能返回 Completed）。详见 [Architecture.md](docs/Architecture.md) §17–§19、[IntegrationExtensions.md](docs/IntegrationExtensions.md) §10–§12。
+结果：**139/139 通过**（Debug、Release 均 0 失败、0 跳过；2026-12-29 Provider 自定义 Header 与会话绑定增量后，非 live 模式）。opt-in 的真实网络检查在设置 `AI_HUMAN_COLLAB_RUN_LIVE=1` 与 `DFRD_API_API_KEY` 后会对指定端点发起真实 `/chat/completions` 调用；未设置时不发网络请求直接返回。历史阶段长回复修复后 Debug/Release 带 live 标志曾均 61/61 通过；Provider/Model 重构与模型列表发现历史阶段外部 Tokenhub 曾返回 HTTP 503，未将当时的 live 通过作为结论。2026-12-29 主应用真实 Tokenhub 交互闭环以及 OpenCodeGo Responses（`/responses` + `x-opencode-session`）连接/正式任务验证成功，见主应用修复报告；AI 基座自身的 opt-in live 测试未在后续阶段重新执行，139 项为本地确定性测试 + 协议模拟测试结果。历史阶段 Provider/Model 重构新增 27 项、模型列表发现新增 10 项、交互协议新增 29 项；本轮新增 12 项：`ModelRequestHeaderTests` 8 个用例（静态/动态 Header、Body/Authorization/流式/错误脱敏/拒绝保留 Header）、`TaskSessionHeaderTests` 3 个用例（同任务/不同任务/暂停恢复/重启恢复）与模型列表发现自定义 Header 1 个用例。详见 [Architecture.md](docs/Architecture.md) §17–§20、[IntegrationExtensions.md](docs/IntegrationExtensions.md) §10–§13。
 
 ## 4. 两个核心验证场景
 
@@ -176,7 +177,7 @@ dotnet tests\AI.HumanCollaboration.Tests\bin\Release\net9.0\AI.HumanCollaboratio
 - 实测需求导入：`SingleChoice → TextInput → Form（数字/下拉/多选/可选日期）→ MultipleChoice → Completed`；表单控件动态生成、必填校验拦截空提交；消息、工具调用、任务完成和成果可见。
 - 实测 AI 建模：`SingleChoice → Confirmation → Approval(HighRisk) → Completed`；审批前工具记录 `PendingApproval`、无成果；批准后 `Succeeded · 已获人工批准`、生成 `BatteryThermalController.simulated-model.json` 与报告；重启 App 后两个任务及完整消息/成果仍在。
 - 实测深色主题（含主题化 ComboBox）、嵌入面板 TaskId 展示（独立宿主窗口 + `AiTaskPanelControl`）。
-- 自动化：Debug/Release 完整解决方案 **0 警告 / 0 错误**；**127/127** 测试通过（含多轮同 TaskId、四类交互、Form 字段校验、高风险工具拒绝/取消、暂停/恢复/取消、多任务隔离、恢复报告、版本快照、工具授权/参数校验/异常、SQLite 重启持久化、OpenAI Provider HTTP/超时/错误脱敏；以及主应用集成增量后的来源/快照/策略/切换/旧库升级测试、Markdown 解析、`finish_reason=length` 截断提示、四协议 Adapter、任务级推理/能力/切换约束、四协议模型列表发现与错误分类测试、统一模型交互协议解析/校验与 Pending 交互完成兜底测试）。
+- 自动化：Debug/Release 完整解决方案 **0 警告 / 0 错误**；**139/139** 测试通过（含多轮同 TaskId、四类交互、Form 字段校验、高风险工具拒绝/取消、暂停/恢复/取消、多任务隔离、恢复报告、版本快照、工具授权/参数校验/异常、SQLite 重启持久化、OpenAI Provider HTTP/超时/错误脱敏；以及主应用集成增量后的来源/快照/策略/切换/旧库升级测试、Markdown 解析、`finish_reason=length` 截断提示、四协议 Adapter、任务级推理/能力/切换约束、四协议模型列表发现与错误分类测试、统一模型交互协议解析/校验与 Pending 交互完成兜底测试、Provider 自定义请求头与任务会话稳定性测试）。
 - DSH headless：早先按用户给出的 `%USERPROFILE%\.dsh\profiles\headless` 尝试执行独立只读审查时，首次因该 profile 引用的 `MY_GATEWAY_API_KEY` 未设置而退出；随后用临时 `--patch` 路由到 tokenhub 时遇到当时 DNS 无法解析，**当次未完成**（失败日志 [headless-review-failure.log](docs/diagnostics/headless-review-failure.log)）。未修改用户 profile，未把密钥写入 profile 或仓库。
 
 ## 7. 首期边界与未完成项
