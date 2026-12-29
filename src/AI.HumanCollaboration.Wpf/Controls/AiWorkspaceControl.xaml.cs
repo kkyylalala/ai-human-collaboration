@@ -1,6 +1,8 @@
 using System.Collections.Specialized;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
 using AI.HumanCollaboration.Wpf.ViewModels;
 
 namespace AI.HumanCollaboration.Wpf.Controls;
@@ -196,6 +198,61 @@ public partial class AiWorkspaceControl : UserControl
     }
 
     private void OnControlSizeChanged(object sender, SizeChangedEventArgs e) => ApplyResponsiveLayout();
+
+    /// <summary>
+    /// The left panel owns one vertical scroll region. Route wheel/trackpad input to it even when
+    /// the pointer is over a closed ComboBox, the task list or another nested control. A multiline
+    /// TextBox may keep the wheel only while its own text actually has somewhere to scroll.
+    /// </summary>
+    private void LeftContentScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (e.Handled || LeftContentScroll is null)
+        {
+            return;
+        }
+
+        if (ShouldEmbeddedTextBoxHandleWheel(e))
+        {
+            return;
+        }
+
+        var wheelLines = SystemParameters.WheelScrollLines;
+        var pixelsPerNotch = wheelLines > 0
+            ? wheelLines * 16.0
+            : Math.Max(48.0, LeftContentScroll.ViewportHeight * 0.8);
+        var deltaPixels = e.Delta / 120.0 * pixelsPerNotch;
+        var maxOffset = Math.Max(0, LeftContentScroll.ScrollableHeight);
+        var nextOffset = Math.Clamp(LeftContentScroll.VerticalOffset - deltaPixels, 0, maxOffset);
+        LeftContentScroll.ScrollToVerticalOffset(nextOffset);
+        e.Handled = true;
+    }
+
+    private bool ShouldEmbeddedTextBoxHandleWheel(MouseWheelEventArgs e)
+    {
+        DependencyObject? current = e.OriginalSource as DependencyObject;
+        while (current is not null && !ReferenceEquals(current, LeftContentScroll))
+        {
+            if (current is TextBox textBox)
+            {
+                if (textBox.VerticalScrollBarVisibility == ScrollBarVisibility.Disabled
+                    || textBox.Template?.FindName("PART_ContentHost", textBox) is not ScrollViewer inner
+                    || inner.ScrollableHeight <= 0)
+                {
+                    return false;
+                }
+
+                return e.Delta > 0
+                    ? inner.VerticalOffset > 0
+                    : e.Delta < 0 && inner.VerticalOffset < inner.ScrollableHeight;
+            }
+
+            current = current is Visual
+                ? VisualTreeHelper.GetParent(current)
+                : LogicalTreeHelper.GetParent(current);
+        }
+
+        return false;
+    }
 
     private void CompactDetailsButton_Click(object sender, RoutedEventArgs e)
     {

@@ -229,3 +229,10 @@ Paused ──► Cancelled
 - **通用性**：支持四种协议（Chat Completions、Responses、Anthropic、Gemini）；模型发现 `ProtocolModelListingService` 也接收自定义 Header 与显式/临时 Session ID。没有 OpenCodeGo 专用分支，任何 Provider 都可通过相同配置复用。
 - **安全与日志**：Provider 在 HTTP 错误、流式错误、DNS/网络错误中同时脱敏 API Key、静态 Header 值与解析后的 Session ID；连接测试/模型发现结果复用脱敏路径，日志只记录 Provider/协议/模型与错误类别，不记录 Header 内容。任务/调用记录不加入 Header 值或 Session ID；Header 配置中的静态值可能随 Provider/任务快照保存，API Key 仍始终由宿主 DPAPI/环境变量负责。
 - **测试**：新增 `ModelRequestHeaderTests`（8）、`TaskSessionHeaderTests`（3）、模型列表自定义 Header 用例（1），共 12 个用例；使用模拟 HTTP Handler 捕获实际请求的 Header、Content Header、Authorization 与 Body，验证两类 OpenAI 协议、流式路径、保留 Header 拒绝、错误脱敏、连接测试临时会话、任务等待/暂停/重启后的 Session 稳定性与任务隔离。Debug/Release 总计 **139/139** 通过。宿主主应用另完成真实 OpenCodeGo Responses 连接测试与 `deepseek-v4.1-flash` 正式任务实网验证（详见主应用修复报告）。
+
+## 21. 工作空间左栏约束滚动与滚轮路由（2026-12-29）
+
+- **根因**：三栏工作区的左侧 `LeftPanel` 原为 5 行 Grid，宿主注入的 `CreationContent`（主应用新建通用任务表单）放在 `Height="Auto"` 行且没有 ScrollViewer。展开表单的测量高度不受面板高度约束，内容溢出卡片底部并挤占任务列表，滚轮和滚动条均无法访问隐藏内容。
+- **布局修复**：左侧 Grid 缩减为 3 行：标题 `Auto`、搜索/状态筛选 `Auto`、剩余高度 `*`。第三行唯一的 `ScrollViewer`（`LeftContentScroll`）承载内置新建任务面板、宿主自定义创建内容、任务列表标题与任务列表；`VerticalScrollBarVisibility=Auto`、`HorizontalScrollBarVisibility=Disabled`、`CanContentScroll=False`、`PanningMode=VerticalOnly`。任务列表内部纵向滚动条禁用，避免嵌套纵向滚动。中间对话区与右侧详情区不在该 ScrollViewer 内，未修改其结构。
+- **滚轮/触控板路由**：`PreviewMouseWheel` 在滚动容器层统一处理，按 `SystemParameters.WheelScrollLines` 与 `e.Delta / 120.0` 换算，支持鼠标及精密触控板小增量；位于闭合 ComboBox、任务列表或其他嵌套控件上时滚动外层，避免下拉选择被误改。多行 TextBox 仅在其内部仍有对应方向可滚动空间时保留内部滚动，到边界后交回外层。
+- **视觉与回归**：浅色、深色主题共用相同的受限布局；最大化、还原及缩放窗口时滚动高度自动重算。主应用在完整主应用隔离副本中通过真实 UI 自动化/鼠标事件验证滚轮、精密滚轮小增量、滚动条拖动、窗口尺寸变化与浅/深色主题；AI 基座现有 139 项自动化测试保持全部通过（本轮为纯 WPF 布局与输入处理，无后端契约变更）。

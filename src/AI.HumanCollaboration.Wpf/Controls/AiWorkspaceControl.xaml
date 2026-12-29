@@ -183,8 +183,6 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <DockPanel Grid.Row="0" Margin="0,0,0,9">
@@ -201,60 +199,75 @@
                         <ComboBox ItemsSource="{Binding StatusFilters}" SelectedItem="{Binding SelectedStatusFilter, Mode=TwoWay}"
                                   DisplayMemberPath="Label" Style="{StaticResource InputCombo}" Margin="0,0,0,8" />
                     </StackPanel>
-                    <Border x:Name="BuiltInCreatePanel" Grid.Row="2" Background="{DynamicResource Brush.SurfaceAlt}" CornerRadius="8" Padding="10,8" Margin="0,0,0,9"
-                            Visibility="{Binding ShowBuiltInCreatePanel, Converter={StaticResource BoolToVis}}">
-                        <StackPanel>
-                            <TextBlock Text="新建任务" Style="{StaticResource SectionTitle}" Margin="0,0,0,5" />
-                            <ComboBox ItemsSource="{Binding Definitions}" SelectedItem="{Binding SelectedDefinition, Mode=TwoWay}"
-                                      DisplayMemberPath="DisplayName" Style="{StaticResource InputCombo}" Margin="0,0,0,5" />
-                            <TextBox Text="{Binding NewTaskName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource InputBox}"
-                                     ToolTip="任务名称" Margin="0,0,0,5" />
-                            <TextBox Text="{Binding NewTaskInputJson, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource InputBox}"
-                                     AcceptsReturn="True" TextWrapping="NoWrap" Height="82" VerticalScrollBarVisibility="Auto"
-                                     HorizontalScrollBarVisibility="Auto" FontFamily="Consolas" ToolTip="任务输入 JSON（已为示例定义预填）" Margin="0,0,0,5" />
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <ComboBox Grid.Column="0" ItemsSource="{Binding ModelProfiles}" SelectedItem="{Binding SelectedModelProfile, Mode=TwoWay}"
-                                          Style="{StaticResource InputCombo}" Width="96" ToolTip="模型配置档案" />
-                                <Button Grid.Column="2" Content="创建并启动" Command="{Binding CreateTaskCommand}" IsEnabled="{Binding CanCreate}"
-                                        Style="{StaticResource PrimaryButton}" Margin="6,0,0,0" />
-                            </Grid>
-                        </StackPanel>
-                    </Border>
-                    <ContentControl x:Name="CustomCreationHost"
-                                    Grid.Row="2"
-                                    Content="{Binding CreationContent, ElementName=Root}"
-                                    ContentTemplate="{Binding CreationContentTemplate, ElementName=Root}"
-                                    Visibility="Collapsed"
-                                    Margin="0,0,0,9" />
-                    <DockPanel Grid.Row="3" Margin="0,0,0,4">
-                        <TextBlock DockPanel.Dock="Right" Text="选择任务查看上下文" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0" />
-                        <TextBlock Text="任务列表" Style="{StaticResource SectionTitle}" Margin="0" />
-                    </DockPanel>
-                    <ListBox Grid.Row="4" ItemsSource="{Binding Tasks}" SelectedItem="{Binding SelectedTask, Mode=TwoWay}"
-                             Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource TaskListItem}"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate DataType="{x:Type vm:TaskItemViewModel}">
+                    <!-- Keep the header/search/filter rows fixed. The remaining panel height is
+                         finite, so this ScrollViewer can measure and scroll all dynamic content
+                         (new-task forms and the task list) instead of overflowing the card. -->
+                    <ScrollViewer x:Name="LeftContentScroll"
+                                  Grid.Row="2"
+                                  VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled"
+                                  CanContentScroll="False"
+                                  Focusable="False"
+                                  PanningMode="VerticalOnly"
+                                  PreviewMouseWheel="LeftContentScroll_PreviewMouseWheel"
+                                  AutomationProperties.Name="左侧任务与新建任务滚动区域">
+                        <StackPanel x:Name="LeftContentPanel">
+                            <Border x:Name="BuiltInCreatePanel" Background="{DynamicResource Brush.SurfaceAlt}" CornerRadius="8" Padding="10,8" Margin="0,0,0,9"
+                                    Visibility="{Binding ShowBuiltInCreatePanel, Converter={StaticResource BoolToVis}}">
                                 <StackPanel>
-                                    <DockPanel>
-                                        <Border DockPanel.Dock="Right" Background="{DynamicResource Brush.BadgeBackground}" CornerRadius="5" Padding="6,2" Margin="6,0,0,0">
-                                            <TextBlock Text="{Binding StatusLabel}" Foreground="{DynamicResource Brush.AccentText}" FontSize="10.5" FontWeight="SemiBold" />
-                                        </Border>
-                                        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource Brush.TextPrimary}" FontSize="12.5" FontWeight="SemiBold"
-                                                   TextTrimming="CharacterEllipsis" />
-                                    </DockPanel>
-                                    <TextBlock Margin="0,4,0,0" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis">
-                                        <Run Text="{Binding TaskType, Mode=OneWay}" /><Run Text="  ·  " /><Run Text="{Binding UpdatedText, Mode=OneWay}" />
-                                    </TextBlock>
+                                    <TextBlock Text="新建任务" Style="{StaticResource SectionTitle}" Margin="0,0,0,5" />
+                                    <ComboBox ItemsSource="{Binding Definitions}" SelectedItem="{Binding SelectedDefinition, Mode=TwoWay}"
+                                              DisplayMemberPath="DisplayName" Style="{StaticResource InputCombo}" Margin="0,0,0,5" />
+                                    <TextBox Text="{Binding NewTaskName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource InputBox}"
+                                             ToolTip="任务名称" Margin="0,0,0,5" />
+                                    <TextBox Text="{Binding NewTaskInputJson, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource InputBox}"
+                                             AcceptsReturn="True" TextWrapping="NoWrap" Height="82" VerticalScrollBarVisibility="Auto"
+                                             HorizontalScrollBarVisibility="Auto" FontFamily="Consolas" ToolTip="任务输入 JSON（已为示例定义预填）" Margin="0,0,0,5" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <ComboBox Grid.Column="0" ItemsSource="{Binding ModelProfiles}" SelectedItem="{Binding SelectedModelProfile, Mode=TwoWay}"
+                                                  Style="{StaticResource InputCombo}" Width="96" ToolTip="模型配置档案" />
+                                        <Button Grid.Column="2" Content="创建并启动" Command="{Binding CreateTaskCommand}" IsEnabled="{Binding CanCreate}"
+                                                Style="{StaticResource PrimaryButton}" Margin="6,0,0,0" />
+                                    </Grid>
                                 </StackPanel>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
+                            </Border>
+                            <ContentControl x:Name="CustomCreationHost"
+                                            Content="{Binding CreationContent, ElementName=Root}"
+                                            ContentTemplate="{Binding CreationContentTemplate, ElementName=Root}"
+                                            Visibility="Collapsed"
+                                            Margin="0,0,0,9" />
+                            <DockPanel Margin="0,0,0,4">
+                                <TextBlock DockPanel.Dock="Right" Text="选择任务查看上下文" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                <TextBlock Text="任务列表" Style="{StaticResource SectionTitle}" Margin="0" />
+                            </DockPanel>
+                            <ListBox ItemsSource="{Binding Tasks}" SelectedItem="{Binding SelectedTask, Mode=TwoWay}"
+                                     Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource TaskListItem}"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:TaskItemViewModel}">
+                                        <StackPanel>
+                                            <DockPanel>
+                                                <Border DockPanel.Dock="Right" Background="{DynamicResource Brush.BadgeBackground}" CornerRadius="5" Padding="6,2" Margin="6,0,0,0">
+                                                    <TextBlock Text="{Binding StatusLabel}" Foreground="{DynamicResource Brush.AccentText}" FontSize="10.5" FontWeight="SemiBold" />
+                                                </Border>
+                                                <TextBlock Text="{Binding Name}" Foreground="{DynamicResource Brush.TextPrimary}" FontSize="12.5" FontWeight="SemiBold"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </DockPanel>
+                                            <TextBlock Margin="0,4,0,0" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis">
+                                                <Run Text="{Binding TaskType, Mode=OneWay}" /><Run Text="  ·  " /><Run Text="{Binding UpdatedText, Mode=OneWay}" />
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </StackPanel>
+                    </ScrollViewer>
                 </Grid>
             </Border>
 

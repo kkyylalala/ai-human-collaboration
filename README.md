@@ -27,7 +27,7 @@
 | 持久化 | `ITaskStore` 可替换；首期 `SqliteTaskStore` 保存 tasks、messages、interactions、tool_calls、model_calls、artifacts、definitions。`IArtifactStorage` 首期本地文件实现。 |
 | 恢复与追溯 | 查询历史任务/消息/交互/模型调用/工具调用/成果；重启后 `WaitingForUser/WaitingForApproval` 原样等待，`Paused` 可恢复，`Running` 中断任务明确标为 `Failed / ExecutionInterrupted` 并给出原因，不自动重跑整任务。 |
 | 日志/事件 | `Microsoft.Extensions.Logging` + 可选文件日志；任务状态/消息/交互/工具/模型/成果事件经线程安全 `ITaskEventBus` 通知 UI，订阅者异常不会破坏任务执行。 |
-| WPF UI | 可复用三栏 `AiWorkspaceControl`（任务列表/中间多轮交互与动态交互控件/右侧任务信息、进度、工具、成果）；单任务嵌入式 `AiTaskPanelControl`（TaskId DP）；浅/深色主题、MVVM；界面不持有执行逻辑。Assistant Text 使用原生 WPF Markdown 渲染（标题、列表、表格、代码块、引用、行内格式），长消息在消息区单一纵向滚动内自然扩展；`finish_reason` 命中长度上限时显示“回复可能未完成”警告，不自动续写。 |
+| WPF UI | 可复用三栏 `AiWorkspaceControl`（任务列表/中间多轮交互与动态交互控件/右侧任务信息、进度、工具、成果）；单任务嵌入式 `AiTaskPanelControl`（TaskId DP）；浅/深色主题、MVVM；界面不持有执行逻辑。左侧标题、搜索、状态筛选固定，新建任务（含宿主注入的自定义表单）与任务列表放入受剩余高度约束的唯一纵向 `ScrollViewer`；滚轮/触控板事件统一路由到外层（仅多行 TextBox 内部实际可滚动时保留内部滚动），滚动条可拖动，窗口缩放与浅/深色主题自动适配。Assistant Text 使用原生 WPF Markdown 渲染（标题、列表、表格、代码块、引用、行内格式），长消息在消息区单一纵向滚动内自然扩展；`finish_reason` 命中长度上限时显示“回复可能未完成”警告，不自动续写。 |
 | 交互意图协议 | 统一 `ModelInteractionProtocol` 解析 completed / needs_info / needs_choice / needs_confirmation / failed，校验问题、选项、必填、validation、form fields 后转换为现有 `InteractionRequestDraft`；单问题映射原生交互类型，多问题合并 Form；Warning/异常不静默降级。TaskEngine 禁止存在 Pending 交互的任务进入 Completed。 |
 | Provider 请求头与会话 | `ModelRequestHeader`/`ModelRequestHeaderRules` 管理 Provider 自有 Header；`ModelRequest.SessionId` 由 TaskEngine 使用持久化 TaskId，跨多轮、用户交互、暂停/恢复与应用重启稳定；连接测试/模型发现使用独立临时 Session ID。`ModelProtocolProvider` 在发送前注入 Header；未配置则不发，解析后的动态值不落盘，错误/日志脱敏。 |
 | 示例与 Demo | `AI.HumanCollaboration.Examples` 提供需求导入、AI 建模两个可运行执行器；文档读取（DOCX/受控只读）、模拟 Simulink Adapter 工具；脚本演示 Provider；独立 WPF Demo 与内嵌面板示例宿主。 |
