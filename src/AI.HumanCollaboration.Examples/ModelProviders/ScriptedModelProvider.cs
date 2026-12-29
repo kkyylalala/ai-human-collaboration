@@ -197,6 +197,8 @@ public sealed class ScriptedModelProvider : IModelProvider
                 },
                 modelName = "BatteryThermalController",
             },
+            "assistant.plan" => BuildAssistantPlan(userContent),
+            "assistant.final" => BuildAssistantFinal(userContent, answers),
             _ => new
             {
                 status = "ready",
@@ -220,5 +222,132 @@ public sealed class ScriptedModelProvider : IModelProvider
             FinishReason = "stop",
             ResponseId = $"scripted-{Guid.NewGuid():N}",
         };
+    }
+
+    private static object BuildAssistantPlan(string userContent)
+    {
+        var goal = ExtractPromptSection(userContent, "【任务目标】", "【附件名称】");
+        if (IsAdditionGoal(goal) && ExtractIntegers(goal).Count < 2)
+        {
+            return new
+            {
+                status = "needs_info",
+                summary = "已理解这是一个加法任务，但缺少参与计算的数字。需要先获取至少两个数字，才能进行计算并给出结果。",
+                questions = new object[]
+                {
+                    new
+                    {
+                        id = "numbers",
+                        type = "text",
+                        label = "请提供需要相加的数字",
+                        description = "请用加号分隔两个或多个数字，例如 12 + 35 + 8。",
+                        required = true,
+                    },
+                },
+            };
+        }
+
+        return new
+        {
+            status = "completed",
+            summary = "已分析任务目标，可以直接生成最终回答。",
+        };
+    }
+
+    private static object BuildAssistantFinal(string userContent, IReadOnlyList<string> answers)
+    {
+        var goal = ExtractPromptSection(userContent, "【任务目标】", "【附件名称】");
+        if (!IsAdditionGoal(goal))
+        {
+            return new
+            {
+                status = "completed",
+                summary = "已生成确定性回答。",
+                answer = "已收到任务目标。\n\n这是脚本演示 Provider 生成的确定性回答。",
+            };
+        }
+
+        var numbers = ExtractIntegers(answers.Count == 0 ? string.Empty : answers[^1]);
+        if (numbers.Count == 0)
+        {
+            numbers = ExtractIntegers(goal);
+        }
+
+        if (numbers.Count < 2)
+        {
+            return new
+            {
+                status = "needs_info",
+                summary = "目前提供的数字不足两个，无法完成加法。",
+                questions = new object[]
+                {
+                    new
+                    {
+                        id = "numbers_more",
+                        type = "text",
+                        label = "还需要至少两个数字",
+                        description = "请一次提供至少两个数字，例如 12 + 35。",
+                        required = true,
+                    },
+                },
+            };
+        }
+
+        decimal sum = 0;
+        foreach (var number in numbers)
+        {
+            sum += number;
+        }
+
+        var expression = string.Join(" + ", numbers.Select(number => number.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        var sumText = sum.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return new
+        {
+            status = "completed",
+            summary = $"已完成加法计算，结果为 {sumText}。",
+            answer = $"# 加法结果\n\n{expression} = **{sumText}**\n\n已根据你提供的数字完成计算。",
+        };
+    }
+
+    private static string ExtractPromptSection(string content, string startMarker, string endMarker)
+    {
+        var start = content.LastIndexOf(startMarker, StringComparison.Ordinal);
+        if (start < 0)
+        {
+            return string.Empty;
+        }
+
+        start += startMarker.Length;
+        if (start < content.Length && content[start] == '\n')
+        {
+            start++;
+        }
+
+        var end = content.IndexOf(endMarker, start, StringComparison.Ordinal);
+        return (end < 0 ? content[start..] : content[start..end]).Trim();
+    }
+
+    private static bool IsAdditionGoal(string goal) =>
+        goal.Contains("加法", StringComparison.Ordinal)
+        || goal.Contains("相加", StringComparison.Ordinal)
+        || goal.Contains("加总", StringComparison.Ordinal)
+        || Regex.IsMatch(goal, @"\d+\s*\+\s*\d+", RegexOptions.CultureInvariant);
+
+    private static IReadOnlyList<decimal> ExtractIntegers(string text)
+    {
+        var result = new List<decimal>();
+        foreach (Match match in Regex.Matches(text, @"-?\d+", RegexOptions.CultureInvariant))
+        {
+            if (decimal.TryParse(
+                    match.Value,
+                    System.Globalization.NumberStyles.Integer,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    out var number))
+            {
+                result.Add(number);
+            }
+        }
+
+        return result;
     }
 }

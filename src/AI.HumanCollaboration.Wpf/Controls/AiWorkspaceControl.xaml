@@ -123,9 +123,17 @@
                 <StackPanel>
                     <DockPanel Margin="0,0,0,3">
                         <TextBlock DockPanel.Dock="Right" Text="{Binding TimeText}" Foreground="{DynamicResource Brush.TextMuted}" FontSize="10.5" Margin="12,0,0,0" />
-                        <TextBlock Foreground="{DynamicResource Brush.TextSecondary}" FontSize="11" FontWeight="SemiBold">
-                            <Run Text="{Binding RoleLabel, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding TypeLabel, Mode=OneWay}" />
-                        </TextBlock>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Foreground="{DynamicResource Brush.TextSecondary}" FontSize="11" FontWeight="SemiBold">
+                                <Run Text="{Binding RoleLabel, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding TypeLabel, Mode=OneWay}" />
+                            </TextBlock>
+                            <TextBlock Text="{Binding InteractionStatusText}"
+                                       Visibility="{Binding HasInteractionStatus, Converter={StaticResource BoolToVis}}"
+                                       Foreground="{DynamicResource Brush.AccentText}"
+                                       FontSize="10.5"
+                                       FontWeight="SemiBold"
+                                       Margin="8,0,0,0" />
+                        </StackPanel>
                     </DockPanel>
                     <controls:MarkdownMessageView Markdown="{Binding Content}"
                                                   Visibility="{Binding UseMarkdown, Converter={StaticResource BoolToVis}}" />

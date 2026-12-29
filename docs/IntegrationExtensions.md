@@ -1,6 +1,6 @@
 # 集成扩展接口与兼容说明（主应用接入）
 
-> 2026-12-29。以下能力为独立主应用（工程工具箱）接入本基座时增加的**向后兼容增量**。现有 Demo、Examples、原 56 项测试与 `ITaskManager` 既有方法保持可用（Provider/Model 重构与模型列表发现后总计 98 项）；默认创建策略允许所有请求，旧数据库自动增量升级。
+> 2026-12-29。以下能力为独立主应用（工程工具箱）接入本基座时增加的**向后兼容增量**。现有 Demo、Examples、原 56 项测试与 `ITaskManager` 既有方法保持可用（Provider/Model 重构、模型列表发现与交互协议增量后总计 127 项）；默认创建策略允许所有请求，旧数据库自动增量升级。
 
 ## 1. 任务来源与业务上下文
 
@@ -117,9 +117,9 @@ CreationContentTemplate     // DataTemplate?
 
 ## 7. 验证
 
-- AI 基座 Debug/Release 构建 **0 警告 / 0 错误**；Debug/Release 非 live 测试 **98/98** 通过。历史阶段带 `AI_HUMAN_COLLAB_RUN_LIVE=1` 与 `DFRD_API_API_KEY` 为 61/61；Provider/Model 重构及 2026-12-29 模型列表增量验证时外部 Tokenhub 均返回 HTTP 503，未将 live 测试标记为通过。
+- AI 基座 Debug/Release 构建 **0 警告 / 0 错误**；Debug/Release 非 live 测试 **127/127** 通过。历史阶段带 `AI_HUMAN_COLLAB_RUN_LIVE=1` 与 `DFRD_API_API_KEY` 为 61/61；Provider/Model 重构及 2026-12-29 模型列表增量验证时外部 Tokenhub 返回 HTTP 503，未将当次 live 测试标记为通过。同日后续主应用交互闭环真实验证中 TokenHub 已恢复 HTTP 200；AI 基座自身 opt-in live 测试未重复执行。
 - 新增测试覆盖来源/快照/调用记录、创建策略、开始前切换与策略校验、快照解析、旧库升级、真实模型形态问题信封与交互恢复。
-- 集成增量时为 56/56；长回复修复新增 5 项测试为 61/61；Provider/Model 重构新增 27 项（四协议 Adapter 21 项 + 任务推理 6 项）为 88/88；模型列表发现新增 10 个用例（`ModelListingDiscoveryTests`）为 98/98。
+- 集成增量时为 56/56；长回复修复新增 5 项测试为 61/61；Provider/Model 重构新增 27 项（四协议 Adapter 21 项 + 任务推理 6 项）为 88/88；模型列表发现新增 10 个用例为 98/98；交互意图协议新增 28 个用例（`ModelInteractionProtocolTests`）+ 1 个完成保护测试（`TaskCompletionGuardTests`）为 127/127。
 - 主应用集成结果见主应用仓库 `docs/AiIntegrationTestReport.md`。
 
 ## 8. 兼容性注意
@@ -143,7 +143,7 @@ CreationContentTemplate     // DataTemplate?
 - **能力与推理校验**：`TaskEngine` 在要求能力非 Supported 时阻止调用（旧快照无能力字段保持兼容）；非 Off 推理等级若没有已确认映射，解析器或 AI 基座拒绝发送；Off 默认不发参数，只有显式确认映射时才发送。
 - **任务配置冻结与切换**：`IModelProviderReasoningResolver` 为解析器可选扩展；`ITaskModelSwitchService` 增加 `UpdateExecutionConfigurationBeforeStartAsync(taskId, model, reasoningLevel)`，仅 `Created` 任务可切换；等待用户/审批、运行中及终态均拒绝。任务快照冻结配置，模型/Provider 后续修改或删除不影响历史快照解析。
 - **存储升级**：`SqliteTaskStore` 为 tasks 增量补充 `reasoning_level`、`allowed_reasoning_levels_json`，为 model_calls 补充 `model_id`、`provider_name`、`protocol`、`reasoning_level`；旧行保持可读。
-- **真实调用说明**：OpenAI Chat Completions 的请求/响应契约通过本地可复现 stub 与主应用联调；四种协议均通过模拟 HTTP/SSE 测试；2026-12-28 与 2026-12-29 外部 Tokenhub 服务均不可用（HTTP 503），未完成真实外部模型调用。
+- **真实调用说明**：OpenAI Chat Completions 的请求/响应契约通过本地可复现 stub 与主应用联调；四种协议均通过模拟 HTTP/SSE 测试；2026-12-28 与 2026-12-29 早期验证时外部 Tokenhub 曾返回 HTTP 503；同日后续主应用交互闭环实网验证中 TokenHub 已恢复 HTTP 200 并完成真实模型 multi-call 任务（needs_info → Form → completed），AI 基座自身的 live opt-in 测试未在后续阶段重新执行。
 
 ## 11. 模型列表发现与 Anthropic 思考预算协调（2026-12-29）
 
@@ -153,3 +153,11 @@ CreationContentTemplate     // DataTemplate?
 - 主应用可据此在“获取可用模型”弹窗中搜索、多选与批量添加；新增模型由主应用以安全默认值创建，AI 基座不猜测模型能力。
 - `AnthropicMessagesAdapter` 在应用 `thinking` 映射后，若预算 `budget_tokens >= max_tokens`（含未配置输出时的默认 4096），自动把本次请求 `max_tokens` 提升为 `budget_tokens + 1024`。这是调用时的协议保护，不修改任务快照或配置。
 - 测试：`ModelListingDiscoveryTests` 共 10 个用例覆盖四协议列表、分页/过滤、Unsupported、认证脱敏、无效 JSON 与 DNS 失败；另保留四协议聊天请求/响应、SSE、工具、JSON 与推理映射测试。
+
+## 12. 统一模型交互意图与 Pending 交互完成保护（2026-12-29）
+
+- 新增 `Abstractions.Common.ModelInteractionProtocol`：统一解析 `completed / needs_info / needs_choice / needs_confirmation / failed`（兼容 `ready`）的模型响应，校验 status、summary、questions、id、类型、required、options、validation、form fields、context，并转换为既有 `InteractionRequestDraft`。单问题映射 TextInput/SingleChoice/MultipleChoice/Confirmation/Form；多问题合并为一个 Form（字段保留各自必填/选项/校验）；`approval` 被拒绝，避免与工具权限审批混淆。
+- 格式错误/未知状态/无效选项/非法正则/缺少 id 等抛出 `ModelOutputFormatException`；`needs_info`/`needs_confirmation` 仅返回 summary 时生成带 warning 的文本/确认交互，`needs_choice` 缺少 options 时失败。`ModelInteractionProtocol.ResponseSchema` 供执行器在 plan/final 调用中启用结构化输出。
+- `TaskEngine.RunTaskAsync` 在提交 Completed 前检查该任务是否仍有 Pending 交互；若有则取消交互并抛 `TaskExecutionException`（任务 Failed），`FailRunAsync` 清空 PendingInteractionId。`TaskContextManager.AppendInteractionRequestAsync` 请求消息包含 Form 字段/约束，便于历史查看。
+- WPF：交互字段模板显示必填 `*`；提交校验失败时保留原交互卡片、输入与 ValidationError；工作空间加载交互历史状态并显示“等待回答/已回答/已批准/已拒绝/已取消/已过期”。
+- 测试与已验证流程：`ModelInteractionProtocolTests` 28 个用例、`TaskCompletionGuardTests`；主应用集成测试覆盖 Scripted Provider 完整加法交互、直接完成/多轮、真实 `ModelProtocolProvider` HTTP 轨迹、summary-only fallback、混合字段 Form、格式异常失败、取消旧交互、重启恢复与 Workspace ViewModel。主应用真实 TokenHub 端到端已完成（返回表单问题，回答 12/35/8 后得到 55，生成 assistant-answer.md）；实际验证记录位于主应用 `docs/diagnostics/ai-interaction-flow/`。

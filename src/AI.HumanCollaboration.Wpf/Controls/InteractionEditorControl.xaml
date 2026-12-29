@@ -12,7 +12,7 @@
         <conv:InteractionFieldTemplateSelector x:Key="FieldSelector" />
         <DataTemplate x:Key="FormTextTemplate" DataType="{x:Type vm:InteractionFieldViewModel}">
             <StackPanel Margin="0,0,0,10">
-                <TextBlock Text="{Binding Label}" Foreground="{DynamicResource Brush.TextPrimary}" FontWeight="SemiBold" FontSize="12.5" />
+                <TextBlock Text="{Binding LabelWithRequiredMark}" Foreground="{DynamicResource Brush.TextPrimary}" FontWeight="SemiBold" FontSize="12.5" TextWrapping="Wrap" />
                 <TextBlock Text="{Binding Description}" Foreground="{DynamicResource Brush.TextMuted}" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,4"
                            Visibility="{Binding HasDescription, Converter={StaticResource BoolToVis}}" />
                 <TextBox Text="{Binding Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
@@ -24,7 +24,7 @@
         </DataTemplate>
         <DataTemplate x:Key="FormSelectTemplate" DataType="{x:Type vm:InteractionFieldViewModel}">
             <StackPanel Margin="0,0,0,10">
-                <TextBlock Text="{Binding Label}" Foreground="{DynamicResource Brush.TextPrimary}" FontWeight="SemiBold" FontSize="12.5" />
+                <TextBlock Text="{Binding LabelWithRequiredMark}" Foreground="{DynamicResource Brush.TextPrimary}" FontWeight="SemiBold" FontSize="12.5" TextWrapping="Wrap" />
                 <TextBlock Text="{Binding Description}" Foreground="{DynamicResource Brush.TextMuted}" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,4"
                            Visibility="{Binding HasDescription, Converter={StaticResource BoolToVis}}" />
                 <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding SelectedOption, Mode=TwoWay}"
@@ -33,7 +33,7 @@
         </DataTemplate>
         <DataTemplate x:Key="FormMultiTemplate" DataType="{x:Type vm:InteractionFieldViewModel}">
             <StackPanel Margin="0,0,0,10">
-                <TextBlock Text="{Binding Label}" Foreground="{DynamicResource Brush.TextPrimary}" FontWeight="SemiBold" FontSize="12.5" />
+                <TextBlock Text="{Binding LabelWithRequiredMark}" Foreground="{DynamicResource Brush.TextPrimary}" FontWeight="SemiBold" FontSize="12.5" TextWrapping="Wrap" />
                 <ItemsControl ItemsSource="{Binding Options}" Margin="0,4,0,0">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>

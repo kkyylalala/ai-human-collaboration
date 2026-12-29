@@ -77,10 +77,39 @@ public sealed class TaskContextManager
 
     public async Task<string> AppendInteractionRequestAsync(TaskRecord task, InteractionRequest request, CancellationToken cancellationToken)
     {
-        var optionsText = request.Options.Count == 0
-            ? string.Empty
-            : "\n选项：" + string.Join("；", request.Options.Select(option => $"{option.Id}={option.Title}"));
-        var content = $"[请求用户交互：{request.Title}]\n{request.Description}{optionsText}";
+        var lines = new List<string>
+        {
+            $"[请求用户交互：{request.Title}]",
+            request.Description,
+        };
+        if (request.Fields.Count > 0)
+        {
+            lines.Add("表单字段：");
+            foreach (var field in request.Fields)
+            {
+                var fieldOptions = field.Options.Count == 0
+                    ? string.Empty
+                    : "；选项：" + string.Join("、", field.Options.Select(option => option.Title));
+                lines.Add($"- {field.Label}（{(field.Required ? "必填" : "可选")}，{field.Type}）{fieldOptions}");
+            }
+        }
+        else if (request.Options.Count > 0)
+        {
+            lines.Add("选项：" + string.Join("；", request.Options.Select(option => $"{option.Id}={option.Title}")));
+        }
+
+        if (request.Constraints is { } constraints)
+        {
+            var rules = new List<string>();
+            if (constraints.MinLength is int minLength) rules.Add($"最少 {minLength} 个字符");
+            if (constraints.MaxLength is int maxLength) rules.Add($"最多 {maxLength} 个字符");
+            if (constraints.MinValue is double minValue) rules.Add($"最小值 {minValue.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+            if (constraints.MaxValue is double maxValue) rules.Add($"最大值 {maxValue.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+            if (!string.IsNullOrWhiteSpace(constraints.Pattern)) rules.Add($"格式正则 {constraints.Pattern}");
+            if (rules.Count > 0) lines.Add("输入要求：" + string.Join("；", rules));
+        }
+
+        var content = string.Join("\n", lines.Where(line => !string.IsNullOrWhiteSpace(line)));
         await _store.AppendMessageAsync(new TaskMessage
         {
             MessageId = Guid.NewGuid(),

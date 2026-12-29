@@ -211,4 +211,12 @@ Paused ──► Cancelled
   - Google Gemini：`GET {BaseUrl}/models?pageSize=1000`，`x-goog-api-key`；使用 `nextPageToken/pageToken` 分页（最多 10 页），剥离 `models/` 前缀；当服务提供 `supportedGenerationMethods` 时仅保留含 `generateContent` 的模型。
 - **错误语义**：`404 / 405 / 501` 返回 `Unsupported`（不是空成功）；`401/403`、`429`、5xx、网络/DNS、超时与无效 JSON/缺少列表数组分别返回失败状态与分类。错误文本/响应体中的 API Key 被脱敏，不记录认证头。
 - **Anthropic 思考预算协调**：适配器应用推理映射后，若 `thinking.type=enabled` 且 `budget_tokens >= max_tokens`（包含未配置最大输出时的默认 4096），将本次请求 `max_tokens` 提高到 `budget_tokens + 1024`；不改变客户端选择的最大输出配置或任务快照。
-- **测试边界**：四协议列表发现由本地 HTTP 替身测试认证、分页、过滤、Unsupported 与错误分类；真实外部 Tokenhub 服务在 2026-12-28/29 仍返回 HTTP 503，未完成真实外部调用验收。
+- **测试边界**：四协议列表发现由本地 HTTP 替身测试认证、分页、过滤、Unsupported 与错误分类；2026-12-28 与 2026-12-29 早期模型列表增量验证时真实外部 Tokenhub 服务返回 HTTP 503；同日后续交互闭环实网验证时 Tokenhub 已恢复 HTTP 200（见 §19）。
+
+## 19. 统一模型交互意图与完成保护（2026-12-29）
+
+- **统一协议**：`Abstractions.Common.ModelInteractionProtocol` 将模型响应的 `completed / needs_info / needs_choice / needs_confirmation / failed`（兼容 `ready`）解析为 `ModelInteractionIntent`。`ResponseSchema` 作为规划/最终回答调用的 JSON schema；`Parse(JsonElement)` 严格校验 status、summary、questions、id、类型、required、options、validation、form fields 与 context，错误统一为 `ModelOutputFormatException`。
+- **复用现有交互模型**：协议的输出是既有 `InteractionRequestDraft` 列表，不创建第二套交互数据模型。单问题映射 TextInput / SingleChoice / MultipleChoice / Confirmation / Form（number/date/datetime 单问题以 Form 字段承载）；多个问题合并为一个 Form，字段保留各自 id、label、description、required、options、validation；模型不能请求 `Approval`（高风险工具审批仍由 ToolInvoker 权限机制产生）。`needs_info`/`needs_confirmation` 若没有 questions 但 summary 非空，会生成带 warning 的文本/确认交互；`needs_choice` 必须提供有效 options。
+- **执行与完成保护**：执行器（通用助手）在规划与最终回答阶段均调用该协议；`needs_*` 经 `context.AskAsync` 创建 InteractionRequest，TaskEngine 进入 WaitingForUser 并挂起执行器；用户在 SubmitAsync 校验保存 InteractionResponse 后以同一 TaskId 恢复。`TaskEngine.RunTaskAsync` 在写 Completed 前查询 Pending interactions，存在时取消 Pending 并抛 `TaskExecutionException`，FailRunAsync 清空 PendingInteractionId，避免执行器忽略交互直接完成任务。
+- **上下文与历史**：TaskEngine 将 InteractionResponse 作为 `[用户回答]` 加入后续模型上下文；TaskContextManager 的 InteractionRequest 消息保留 Form 字段/约束明细；WPF 交互视图显示必填标记与错误，提交失败保留输入和验证错误，历史消息加载时映射交互状态。
+- **测试**：`ModelInteractionProtocolTests` 28 个用例覆盖协议与校验；`TaskCompletionGuardTests` 覆盖 Pending 交互完成兜底；四协议现有测试全部保留通过。后续主应用真实 TokenHub 端到端验证已完成（2026-12-29 外部服务恢复 HTTP 200，模型返回 Form 交互并由用户回答后完成），本仓库 live opt-in 测试未另行执行。

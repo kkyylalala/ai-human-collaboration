@@ -54,10 +54,11 @@ public sealed class StatusFilterOption
 
 public sealed class MessageItemViewModel
 {
-    public MessageItemViewModel(TaskMessage message)
+    public MessageItemViewModel(TaskMessage message, InteractionStatus? interactionStatus = null)
     {
         Role = message.Role;
         Type = message.Type;
+        InteractionStatus = interactionStatus;
         Content = FormatContent(message, out var prettyPrintedJson);
         if (message.Type == MessageType.Status && IsLegacyTruncatedCompletionSummary(Content))
         {
@@ -96,6 +97,7 @@ public sealed class MessageItemViewModel
 
     public MessageRole Role { get; }
     public MessageType Type { get; }
+    public InteractionStatus? InteractionStatus { get; }
     public string Content { get; }
     public string TimeText { get; }
     public string RoleLabel { get; }
@@ -105,6 +107,17 @@ public sealed class MessageItemViewModel
     public bool IsStatus => Type is MessageType.Status;
     public bool IsError => Type is MessageType.Error;
     public bool IsInteraction => Type is MessageType.InteractionRequest or MessageType.InteractionResponse;
+    public bool HasInteractionStatus => InteractionStatus is not null;
+    public string InteractionStatusText => InteractionStatus switch
+    {
+        AI.HumanCollaboration.Abstractions.Common.InteractionStatus.Pending => "等待回答",
+        AI.HumanCollaboration.Abstractions.Common.InteractionStatus.Answered => "已回答",
+        AI.HumanCollaboration.Abstractions.Common.InteractionStatus.Approved => "已批准",
+        AI.HumanCollaboration.Abstractions.Common.InteractionStatus.Rejected => "已拒绝",
+        AI.HumanCollaboration.Abstractions.Common.InteractionStatus.Cancelled => "已取消",
+        AI.HumanCollaboration.Abstractions.Common.InteractionStatus.Expired => "已过期",
+        _ => string.Empty,
+    };
     public bool UseMarkdown { get; }
     public bool UsePlainText => !UseMarkdown;
 
@@ -240,6 +253,7 @@ public sealed class InteractionFieldViewModel : BindableBase
     public bool HasDescription => !string.IsNullOrWhiteSpace(Description);
     public bool Required => Definition.Required;
     public string RequiredMark => Definition.Required ? " *" : string.Empty;
+    public string LabelWithRequiredMark => $"{Label}{RequiredMark}";
     public bool IsSelect => Definition.Type is FormFieldType.Select or FormFieldType.SingleChoice;
     public bool IsMultipleChoice => Definition.Type == FormFieldType.MultipleChoice;
     public bool IsTextInput => !IsSelect && !IsMultipleChoice;

@@ -1056,6 +1056,27 @@ public sealed class TaskEngine : ITaskManager, IInteractionService, IAiEngineRun
                 throw new TaskExecutionException($"任务执行器只能返回 Completed 或 Cancelled 结果，实际为 {result.Status}。");
             }
 
+            if (result.Status == TaskStatus.Completed)
+            {
+                var pendingInteractions = await _store.QueryInteractionsAsync(
+                    taskId,
+                    InteractionStatus.Pending,
+                    CancellationToken.None).ConfigureAwait(false);
+                if (pendingInteractions.Count > 0)
+                {
+                    var cancelledAt = DateTime.UtcNow;
+                    foreach (var pendingInteraction in pendingInteractions)
+                    {
+                        await _store.SaveInteractionAsync(
+                            pendingInteraction with { Status = InteractionStatus.Cancelled, AnsweredTime = cancelledAt },
+                            CancellationToken.None).ConfigureAwait(false);
+                    }
+
+                    throw new TaskExecutionException(
+                        $"任务仍有 {pendingInteractions.Count} 个未经用户回答的交互请求，不能标记为 Completed；待处理交互已取消。");
+                }
+            }
+
             var now = DateTime.UtcNow;
             var artifacts = await _store.GetArtifactsAsync(taskId, CancellationToken.None).ConfigureAwait(false);
             var transcript = await _store.GetMessagesAsync(taskId, CancellationToken.None).ConfigureAwait(false);
@@ -1157,7 +1178,15 @@ public sealed class TaskEngine : ITaskManager, IInteractionService, IAiEngineRun
                 Artifacts = artifacts,
                 Errors = [error.Message],
             };
-            var failed = task with { Status = TaskStatus.Failed, Error = error, CompletedTime = now, UpdatedTime = now, Result = failedResult };
+            var failed = task with
+            {
+                Status = TaskStatus.Failed,
+                Error = error,
+                CompletedTime = now,
+                UpdatedTime = now,
+                PendingInteractionId = null,
+                Result = failedResult,
+            };
             await _store.SaveTaskAsync(failed, isNew: false, CancellationToken.None).ConfigureAwait(false);
             await AppendMessageCoreAsync(taskId, MessageRole.Assistant, MessageType.Error, $"任务执行失败（{error.Code}）：{error.Message}", null, null, CancellationToken.None).ConfigureAwait(false);
             await AppendMessageCoreAsync(taskId, MessageRole.Assistant, MessageType.Status, "任务状态：Running -> Failed", null, null, CancellationToken.None).ConfigureAwait(false);

@@ -479,12 +479,24 @@ public sealed class AiWorkspaceViewModel : BindableBase, IDisposable
         var toolCalls = await _tasks.GetToolCallsAsync(id).ConfigureAwait(true);
         var artifacts = await _tasks.GetArtifactsAsync(id).ConfigureAwait(true);
         var pending = await _interactions.GetPendingAsync(id).ConfigureAwait(true);
+        var interactionHistory = await _interactions.GetHistoryAsync(id).ConfigureAwait(true);
+        var interactionStatuses = interactionHistory
+            .GroupBy(item => item.InteractionId)
+            .ToDictionary(group => group.Key, group => group.First().Status);
 
         _selectedTaskRecord = task;
         Messages.Clear();
         foreach (var message in messages)
         {
-            Messages.Add(new MessageItemViewModel(message));
+            AI.HumanCollaboration.Abstractions.Common.InteractionStatus? interactionStatus = null;
+            if (!string.IsNullOrWhiteSpace(message.InteractionId)
+                && Guid.TryParse(message.InteractionId, out var interactionId)
+                && interactionStatuses.TryGetValue(interactionId, out var status))
+            {
+                interactionStatus = status;
+            }
+
+            Messages.Add(new MessageItemViewModel(message, interactionStatus));
         }
 
         ToolCalls.Clear();
@@ -524,6 +536,7 @@ public sealed class AiWorkspaceViewModel : BindableBase, IDisposable
         _busy = true;
         OnPropertyChanged(nameof(Busy));
         ErrorMessage = string.Empty;
+        var submitted = false;
         try
         {
             await _interactions.SubmitAsync(new InteractionSubmission
@@ -531,6 +544,7 @@ public sealed class AiWorkspaceViewModel : BindableBase, IDisposable
                 InteractionId = interaction.InteractionId,
                 Response = response,
             }).ConfigureAwait(true);
+            submitted = true;
         }
         catch (InteractionValidationException exception)
         {
@@ -544,6 +558,12 @@ public sealed class AiWorkspaceViewModel : BindableBase, IDisposable
         {
             _busy = false;
             OnPropertyChanged(string.Empty);
+        }
+
+        if (submitted)
+        {
+            // Keep the same interaction VM (and its typed values / validation error) when a
+            // submission is rejected. Only a successful submission should reload the task.
             await RefreshCoreAsync().ConfigureAwait(true);
         }
     }

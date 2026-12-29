@@ -14,6 +14,12 @@
                     <TextBlock Foreground="{DynamicResource Brush.TextMuted}" FontSize="10.5" Margin="0,0,0,2">
                         <Run Text="{Binding RoleLabel, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding TypeLabel, Mode=OneWay}" /><Run Text="  " /><Run Text="{Binding TimeText, Mode=OneWay}" />
                     </TextBlock>
+                    <TextBlock Text="{Binding InteractionStatusText}"
+                               Visibility="{Binding HasInteractionStatus, Converter={StaticResource BoolToVis}}"
+                               Foreground="{DynamicResource Brush.AccentText}"
+                               FontSize="10"
+                               FontWeight="SemiBold"
+                               Margin="0,0,0,2" />
                     <TextBlock Text="{Binding Content}" Foreground="{DynamicResource Brush.TextPrimary}" FontFamily="Consolas, Microsoft YaHei UI"
                                FontSize="12" TextWrapping="Wrap" />
                 </StackPanel>

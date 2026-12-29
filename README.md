@@ -28,6 +28,7 @@
 | 恢复与追溯 | 查询历史任务/消息/交互/模型调用/工具调用/成果；重启后 `WaitingForUser/WaitingForApproval` 原样等待，`Paused` 可恢复，`Running` 中断任务明确标为 `Failed / ExecutionInterrupted` 并给出原因，不自动重跑整任务。 |
 | 日志/事件 | `Microsoft.Extensions.Logging` + 可选文件日志；任务状态/消息/交互/工具/模型/成果事件经线程安全 `ITaskEventBus` 通知 UI，订阅者异常不会破坏任务执行。 |
 | WPF UI | 可复用三栏 `AiWorkspaceControl`（任务列表/中间多轮交互与动态交互控件/右侧任务信息、进度、工具、成果）；单任务嵌入式 `AiTaskPanelControl`（TaskId DP）；浅/深色主题、MVVM；界面不持有执行逻辑。Assistant Text 使用原生 WPF Markdown 渲染（标题、列表、表格、代码块、引用、行内格式），长消息在消息区单一纵向滚动内自然扩展；`finish_reason` 命中长度上限时显示“回复可能未完成”警告，不自动续写。 |
+| 交互意图协议 | 统一 `ModelInteractionProtocol` 解析 completed / needs_info / needs_choice / needs_confirmation / failed，校验问题、选项、必填、validation、form fields 后转换为现有 `InteractionRequestDraft`；单问题映射原生交互类型，多问题合并 Form；Warning/异常不静默降级。TaskEngine 禁止存在 Pending 交互的任务进入 Completed。 |
 | 示例与 Demo | `AI.HumanCollaboration.Examples` 提供需求导入、AI 建模两个可运行执行器；文档读取（DOCX/受控只读）、模拟 Simulink Adapter 工具；脚本演示 Provider；独立 WPF Demo 与内嵌面板示例宿主。 |
 
 ## 2. 解决方案结构
@@ -43,7 +44,7 @@ AI.HumanCollaboration.sln
 │   ├── AI.HumanCollaboration.Wpf/                三栏工作区、单任务内嵌面板、动态交互控件、Markdown 消息控件、ViewModel、Converter、主题
 │   └── AI.HumanCollaboration.Demo/               独立 WPF Demo（不被打包为引擎库依赖）
 ├── tests/
-│   └── AI.HumanCollaboration.Tests/              xUnit v3 + Microsoft Testing Platform（98 用例）
+│   └── AI.HumanCollaboration.Tests/              xUnit v3 + Microsoft Testing Platform（127 用例）
 ├── docs/                                         架构、核心接口、Demo 指南、开发报告、诊断日志、真实 UI 截图
 ├── samples/                                      requirements-input.docx 示例文档
 └── artifacts/                                    publish/、release/（本地发布包与 SHA-256，不纳入 Git）
@@ -138,7 +139,7 @@ dotnet build AI.HumanCollaboration.sln -c Release --nologo
 dotnet tests\AI.HumanCollaboration.Tests\bin\Release\net9.0\AI.HumanCollaboration.Tests.dll
 ```
 
-结果：**98/98 通过**（Debug、Release 均 0 失败、0 跳过；2026-12-29 模型列表发现增量后，非 live 模式）。opt-in 的真实网络检查在设置 `AI_HUMAN_COLLAB_RUN_LIVE=1` 与 `DFRD_API_API_KEY` 后会对指定端点发起真实 `/chat/completions` 调用；未设置时不发网络请求直接返回。历史阶段长回复修复后 Debug/Release 带 live 标志曾均 61/61 通过（模型 `DeepSeek-V4.1-Flash-1017`）；Provider/Model 重构与 2026-12-29 模型列表增量验证时外部 Tokenhub 接口均返回 HTTP 503，因此**未将 live 测试标记为通过**，98 项为本地确定性测试 + 协议模拟测试结果。上一轮 Provider/Model 重构新增 27 项（`ProtocolAdapterTests` 21 + `TaskReasoningTests` 6）；本轮新增 10 个用例（`ModelListingDiscoveryTests`：OpenAI Chat/Responses 列表、Anthropic 认证/分页、Gemini 过滤/前缀/分页、Unsupported 状态、认证失败脱敏、无效 JSON、DNS 失败）。详见 [Architecture.md](docs/Architecture.md) §17、[IntegrationExtensions.md](docs/IntegrationExtensions.md) §10。
+结果：**127/127 通过**（Debug、Release 均 0 失败、0 跳过；2026-12-29 交互意图协议增量后，非 live 模式）。opt-in 的真实网络检查在设置 `AI_HUMAN_COLLAB_RUN_LIVE=1` 与 `DFRD_API_API_KEY` 后会对指定端点发起真实 `/chat/completions` 调用；未设置时不发网络请求直接返回。历史阶段长回复修复后 Debug/Release 带 live 标志曾均 61/61 通过；Provider/Model 重构与 2026-12-29 模型列表发现增量验证时外部 Tokenhub 曾返回 HTTP 503，未将当时的 live 测试标记为通过。2026-12-29 后续主应用交互闭环实际运行中 TokenHub 已恢复 HTTP 200，真实模型针对加法任务的 needs_info → Form 交互 → 回答 → completed 全链路成功（见主应用修复报告）；AI 基座自身的 opt-in live 测试未在该轮另行执行，127 项为本地确定性测试 + 协议模拟测试结果。上一轮 Provider/Model 重构新增 27 项、模型列表发现新增 10 项；本轮新增 29 项：`ModelInteractionProtocolTests` 28 个用例（状态、交互意图、选项/字段/validation、summary-only 回退与异常格式）与 `TaskCompletionGuardTests` 1 个（Pending 交互时执行器不能返回 Completed）。详见 [Architecture.md](docs/Architecture.md) §17–§19、[IntegrationExtensions.md](docs/IntegrationExtensions.md) §10–§12。
 
 ## 4. 两个核心验证场景
 
@@ -175,7 +176,7 @@ dotnet tests\AI.HumanCollaboration.Tests\bin\Release\net9.0\AI.HumanCollaboratio
 - 实测需求导入：`SingleChoice → TextInput → Form（数字/下拉/多选/可选日期）→ MultipleChoice → Completed`；表单控件动态生成、必填校验拦截空提交；消息、工具调用、任务完成和成果可见。
 - 实测 AI 建模：`SingleChoice → Confirmation → Approval(HighRisk) → Completed`；审批前工具记录 `PendingApproval`、无成果；批准后 `Succeeded · 已获人工批准`、生成 `BatteryThermalController.simulated-model.json` 与报告；重启 App 后两个任务及完整消息/成果仍在。
 - 实测深色主题（含主题化 ComboBox）、嵌入面板 TaskId 展示（独立宿主窗口 + `AiTaskPanelControl`）。
-- 自动化：Debug/Release 完整解决方案 **0 警告 / 0 错误**；**98/98** 测试通过（含多轮同 TaskId、四类交互、Form 字段校验、高风险工具拒绝/取消、暂停/恢复/取消、多任务隔离、恢复报告、版本快照、工具授权/参数校验/异常、SQLite 重启持久化、OpenAI Provider HTTP/超时/错误脱敏；以及主应用集成增量后的来源/快照/策略/切换/旧库升级测试、Markdown 解析、`finish_reason=length` 截断提示、四协议 Adapter、任务级推理/能力/切换约束、四协议模型列表发现与错误分类测试）。
+- 自动化：Debug/Release 完整解决方案 **0 警告 / 0 错误**；**127/127** 测试通过（含多轮同 TaskId、四类交互、Form 字段校验、高风险工具拒绝/取消、暂停/恢复/取消、多任务隔离、恢复报告、版本快照、工具授权/参数校验/异常、SQLite 重启持久化、OpenAI Provider HTTP/超时/错误脱敏；以及主应用集成增量后的来源/快照/策略/切换/旧库升级测试、Markdown 解析、`finish_reason=length` 截断提示、四协议 Adapter、任务级推理/能力/切换约束、四协议模型列表发现与错误分类测试、统一模型交互协议解析/校验与 Pending 交互完成兜底测试）。
 - DSH headless：早先按用户给出的 `%USERPROFILE%\.dsh\profiles\headless` 尝试执行独立只读审查时，首次因该 profile 引用的 `MY_GATEWAY_API_KEY` 未设置而退出；随后用临时 `--patch` 路由到 tokenhub 时遇到当时 DNS 无法解析，**当次未完成**（失败日志 [headless-review-failure.log](docs/diagnostics/headless-review-failure.log)）。未修改用户 profile，未把密钥写入 profile 或仓库。
 
 ## 7. 首期边界与未完成项
@@ -184,7 +185,7 @@ dotnet tests\AI.HumanCollaboration.Tests\bin\Release\net9.0\AI.HumanCollaboratio
 - `requirement-engineering` 与 `ai-testing` 仅提供禁用（Enabled=false）的预留定义；没有实现这两个专业执行器。
 - 其他未做：SHA/多用户权限、独立 Web/微服务、多 Agent 群、可视化 Prompt 编辑器、在线任务市场、自定义脚本平台、完整需求管理/自动测试系统；未打包为 NuGet（目前以 Project Reference 嵌入）。
 - Provider 流式传输实现于 OpenAI 适配层（SSE `GenerateStreamAsync`），首期 WPF 未订阅增量流，而是展示完成的模型消息；未对真实流式端点做验证。
-- 真实模型 Provider 的 opt-in live 测试历史阶段已真实通过（集成增量前 52/52；长回复修复后 Debug/Release 均 61/61）；2026-12-28 Provider/Model 重构增量后，外部 Tokenhub 接口多次返回 HTTP 503，本轮未标记 live 通过，改以四协议模拟测试验证请求契约；主应用以本地 OpenAI 兼容 stub 完成端到端（见主应用 `docs/AiModelManagementRefactorReport.md`）。本基座 Demo 自身的多轮 UI 流程仍以 `offline` 脚本 Provider 留档；增量后未重新发布 Demo ZIP。
+- 真实模型 Provider 的 opt-in live 测试历史阶段已真实通过（集成增量前 52/52；长回复修复后 Debug/Release 均 61/61）；2026-12-28 Provider/Model 重构增量后，外部 Tokenhub 接口多次返回 HTTP 503，未将当时的 live 通过作为结论，改以四协议模拟测试验证请求契约；2026-12-29 后续主应用交互闭环实际运行中 TokenHub 已恢复 HTTP 200，真实模型完成了 needs_info（4 字段 Form）→ 用户回答 12、35、8 → completed（55）全链路（见主应用 `docs/AiInteractionFlowFixReport.md`）。AI 基座自身的 opt-in live 测试未在该后续阶段重新执行。本基座 Demo 自身的多轮 UI 流程仍以 `offline` 脚本 Provider 留档；增量后未重新发布 Demo ZIP。
 - 正在执行的 Running 任务在重启后标记失败而非断点续跑；模型调用没有持久化流式中间结果；工具/模型调用在进程级取消时有取消记录，但没有跨进程分布式锁或租约。
 - 本基座自身仅实现 Profile 内联临时值/环境变量读取，不内置密钥存储；宿主可通过自定义 `IModelProviderResolver` 适配外部安全存储（例如主应用工程工具箱使用 Windows DPAPI）。Demo 页面仅展示 Profile 名称，不收集密钥。环境变量的可见性依赖操作系统/用户权限，不应把 Machine 环境变量当作密钥保险库。
 - 未做多显示器跨 DPI、Windows 11、触摸、性能基准/大规模任务压测。
