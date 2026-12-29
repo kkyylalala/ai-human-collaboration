@@ -1,0 +1,37 @@
+真实 OpenAI 兼容端点探针摘要（2026-12-28）
+================================================
+说明：以下第一段为早期旧配置探针的历史记录（请求模型 DeepSeek-V4-Flash、旧环境变量名）；
+当前生效配置（tokenhub / DeepSeek-V4.1-Flash-1017 / DFRD_API_API_KEY）的实测结果见文末“最终配置复核”。
+端点：http://tokenhub.dfmc.com.cn/red/v1/chat/completions（POST）
+请求模型名：DeepSeek-V4-Flash
+认证：仅请求 Authorization 头；密钥由进程环境变量读取，未写入文件或日志；本报告不记录密钥。
+response_format：{"type":"json_object"} 被端点接受。
+响应摘要（第一次成功探针）：
+  HTTP_OK
+  elapsed_ms=1263
+  model=DeepSeek-V4.1-Flash-1017（请求 DeepSeek-V4-Flash 后服务返回的具体模型标识）
+  finish_reason=stop
+  content_length=48
+  content：{"ok":true,"provider":"probe","answer":"你好"}（中文终端输出编码显示有乱码，但 JSON 结果为成功）
+  usage: prompt_tokens=58, completion_tokens=15, total_tokens=73
+随后自动化 live 测试（AI_HUMAN_COLLAB_RUN_LIVE=1）在同一端点/模型 Profile 下 52/52 通过，
+断言结构化 content 中 ok=true、provider=live、answer=中文测试，usage.total_tokens>0 且响应不含密钥。
+日志：live-provider-smoke-20261228.log
+
+后续复测（约 13:20 起）：本机 DNS 暂时无法解析 tokenhub.dfmc.com.cn
+（PowerShell GetHostAddresses、Node dns.lookup、nslookup 均失败），因此未再次取得真实网络响应；
+未把 offline 脚本 Provider 的结果当作真实模型验证。
+
+最终配置复核（2026-12-28 14:38 后）
+====================================
+用户更新 appsettings.json：默认 Profile 切换为 tokenhub，模型 DeepSeek-V4.1-Flash-1017，
+ApiKeyEnvironmentVariable=DFRD_API_API_KEY（配置内无明文密钥）。
+当时 DNS 已恢复（tokenhub.dfmc.com.cn 解析成功），使用 Machine 级 DFRD_API_API_KEY 进行真实 POST：
+  端点 http://tokenhub.dfmc.com.cn/red/v1/chat/completions
+  HTTP 200，约 4.5 秒
+  响应 model=DeepSeek-V4.1-Flash-1017（与请求模型一致）
+  finish_reason=stop，返回结构化 JSON 可解析（ok=true，provider=config-validation）
+  usage: prompt_tokens=54, completion_tokens=20, total_tokens=74
+随后更新 LiveModelProviderTests 使用新模型/新环境变量名，并带 AI_HUMAN_COLLAB_RUN_LIVE=1
+运行完整测试：Debug 与 Release 均 52/52 通过（日志 live-provider-test-20261228-final-debug.log、
+live-provider-test-20261228-final-release.log）。本文件不记录任何密钥值。

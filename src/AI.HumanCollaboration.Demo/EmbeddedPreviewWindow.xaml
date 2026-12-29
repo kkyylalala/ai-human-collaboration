@@ -1,0 +1,22 @@
+<Window x:Class="AI.HumanCollaboration.Demo.EmbeddedPreviewWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wpf="clr-namespace:AI.HumanCollaboration.Wpf.Controls;assembly=AI.HumanCollaboration.Wpf"
+        Title="业务页面内嵌 AI 任务面板 · Demo"
+        Width="980" Height="760" MinWidth="720" MinHeight="560"
+        WindowStartupLocation="CenterScreen"
+        Background="#F4F6F9">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Border Grid.Row="0" Background="#1E293B" Padding="18,12">
+            <StackPanel>
+                <TextBlock Text="业务页面（示例宿主）" Foreground="White" FontSize="16" FontWeight="SemiBold" />
+                <TextBlock Text="此窗口通过 Project Reference 嵌入 AI.HumanCollaboration.Wpf 的 AiTaskPanelControl，并绑定指定 TaskId；与统一工作区共用同一引擎与数据。" Foreground="#CBD5E1" FontSize="11.5" TextWrapping="Wrap" Margin="0,3,0,0" />
+            </StackPanel>
+        </Border>
+        <wpf:AiTaskPanelControl x:Name="Panel" Grid.Row="1" IsDarkTheme="{Binding IsDarkTheme, Mode=OneWay}" />
+    </Grid>
+</Window>

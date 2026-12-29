@@ -1,0 +1,21 @@
+﻿from docx import Document
+from pathlib import Path
+root = Path(r"D:\DSH_WorkSpace\ai-human-collaboration")
+out = root / "samples" / "requirements-input.docx"
+doc = Document()
+doc.add_heading("电池热管理控制器需求说明（Demo 输入）", level=1)
+doc.add_paragraph("项目：VCU 电池热管理控制器；版本：Demo-V0.1；状态：待需求解析。")
+doc.add_heading("1. 功能概述", level=2)
+doc.add_paragraph("当电芯最高温度超过标定阈值时，热管理控制器应向冷却回路发出冷却请求，并对请求速率进行限制，避免执行器频繁启停。")
+doc.add_paragraph("冷却请求在初始化期间应保持安全默认输出；传感器输入无效时不得使用未校验的数据驱动执行器。")
+doc.add_heading("2. 故障处理", level=2)
+doc.add_paragraph("当冷却泵反馈信号无效或超出有效范围时，控制器应在规定时间内进入安全降级状态，并向上层控制器上报泵反馈故障。")
+doc.add_paragraph("故障恢复需要满足：反馈信号连续有效达到去抖时间，且上层控制器发送复位确认。具体诊断码和去抖时间待工程确认。")
+doc.add_heading("3. 通讯与边界（存在不确定信息）", level=2)
+doc.add_paragraph("控制器通过 CAN 与整车控制器通讯，需要传递冷却请求、泵反馈有效性与故障状态。本 Demo 文档暂未填写 CAN 波特率。")
+doc.add_paragraph("冷却请求的初始化输出、传感器无效时的默认值尚待与整车团队确认。")
+doc.add_heading("4. 待确认事项", level=2)
+doc.add_paragraph("1. CAN 通讯波特率采用 500 kbps 还是 250 kbps？")
+doc.add_paragraph("2. 冷却请求初始值及传感器无效时的期望输出/边界是什么？")
+doc.save(out)
+print(f"WROTE {out} bytes={out.stat().st_size}")

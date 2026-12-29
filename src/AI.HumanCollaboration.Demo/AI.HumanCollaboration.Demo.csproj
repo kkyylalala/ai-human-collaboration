@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>AI.HumanCollaboration.Demo</RootNamespace>
+    <AssemblyName>AI.HumanCollaboration.Demo</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AI.HumanCollaboration.Abstractions\AI.HumanCollaboration.Abstractions.csproj" />
+    <ProjectReference Include="..\AI.HumanCollaboration.Core\AI.HumanCollaboration.Core.csproj" />
+    <ProjectReference Include="..\AI.HumanCollaboration.Infrastructure\AI.HumanCollaboration.Infrastructure.csproj" />
+    <ProjectReference Include="..\AI.HumanCollaboration.ModelProviders\AI.HumanCollaboration.ModelProviders.csproj" />
+    <ProjectReference Include="..\AI.HumanCollaboration.Examples\AI.HumanCollaboration.Examples.csproj" />
+    <ProjectReference Include="..\AI.HumanCollaboration.Wpf\AI.HumanCollaboration.Wpf.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.Extensions.Logging" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="appsettings.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\samples\**\*">
+      <Link>samples\%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+</Project>

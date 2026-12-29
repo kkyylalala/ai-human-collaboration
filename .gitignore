@@ -1,0 +1,60 @@
+# Visual Studio / IDE
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+*.userprefs
+
+# Build output
+bin/
+obj/
+[Bb]uild/
+[Dd]ebug/
+[Rr]elease/
+
+# Tests
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+
+# Local runtime data, logs, databases and secrets
+data/
+logs/
+*.logs/
+.tmp/
+.tools/
+.local/
+
+# Local runtime artifacts (publish, release ZIPs, generated files, smoke data)
+artifacts/
+
+# Logs (curated evidence logs under docs/diagnostics are kept explicitly)
+*.log
+!docs/diagnostics/*.log
+!docs/diagnostics/**/*.log
+
+# Temporary files and OS metadata
+*.tmp
+*.temp
+*.bak
+Thumbs.db
+.DS_Store
+
+# Secrets and local credential files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.ppk
+id_rsa*
+id_ed25519*
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3

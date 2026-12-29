@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <RootNamespace>AI.HumanCollaboration.Examples</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AI.HumanCollaboration.Abstractions\AI.HumanCollaboration.Abstractions.csproj" />
+    <ProjectReference Include="..\AI.HumanCollaboration.Core\AI.HumanCollaboration.Core.csproj" />
+    <ProjectReference Include="..\AI.HumanCollaboration.ModelProviders\AI.HumanCollaboration.ModelProviders.csproj" />
+    <ProjectReference Include="..\AI.HumanCollaboration.Infrastructure\AI.HumanCollaboration.Infrastructure.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+</Project>

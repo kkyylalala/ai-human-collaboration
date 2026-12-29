@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <OutputType>Exe</OutputType>
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+    <RootNamespace>AI.HumanCollaboration.Tests</RootNamespace>
+    <NoWarn>$(NoWarn);xUnit1051;xUnit2013</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AI.HumanCollaboration.Abstractions\AI.HumanCollaboration.Abstractions.csproj" />
+    <ProjectReference Include="..\..\src\AI.HumanCollaboration.Core\AI.HumanCollaboration.Core.csproj" />
+    <ProjectReference Include="..\..\src\AI.HumanCollaboration.Infrastructure\AI.HumanCollaboration.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\AI.HumanCollaboration.ModelProviders\AI.HumanCollaboration.ModelProviders.csproj" />
+    <ProjectReference Include="..\..\src\AI.HumanCollaboration.Examples\AI.HumanCollaboration.Examples.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Configuration" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.Extensions.Logging" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,42 @@
+真实桌面 UI 验收摘要（2026-12-28）
+====================================
+环境：Windows 10.0.19045 x64；150% DPI；物理屏 1920×1200；Debug WPF Demo（UiDebugCapture 仅 Debug 构建启用）
+隔离数据：C:\ProgramData\AIHumanCollabDemo\Data；程序副本：C:\ProgramData\AIHumanCollabDemo\App
+输入方式：UIAutomation 控件树/模式（ValuePattern.SetValue、SelectionItemPattern.Select、TogglePattern.Toggle、InvokePattern.Invoke）；桌面 GetForegroundWindow 返回 0，物理鼠标未送达本 Demo，故交互以 UIA 可访问模式执行（并非产品功能失败）
+截图：docs/screenshots/ 13 张，均由应用内 Debug UiDebugCapture 对真实 WPF 工作区/AiTaskPanelControl 调用 RenderTargetBitmap 产生（非 Mock/非静态设计稿）
+
+1. 启动与初始
+- 窗口“AI 人机协同引擎 · Demo”在 150% DPI 下最大化显示（屏幕工作区 1920×1140；WPF 内容截图 1920×1106）；三栏工作区、空任务态、新建任务（需求/建模定义下拉、输入 JSON、offline Profile，当时默认 offline）可见。配置同步后（默认 tokenhub）再次启动更新发布版，UIA 读取模型档案下拉选中值为 tokenhub；截图未重拍。
+- 初次启动发现 ProgressBar.Value 默认双向绑定只读属性 → Modal 错误；改 OneWay 后正常。
+- 空 PendingInteraction 时曾有空白交互面板 → HasPendingInteraction 控制 Visibility 后消失。
+
+2. 需求导入（新任务 1）
+- 通过定义 ComboBox 选择“AI 需求文档导入 · v1.0.0”，点击“创建并启动”。
+- 工具 document.read 读取 requirements-input.docx：487 字符、Succeeded · 无需审批；任务状态 WaitingForUser。
+- 第 1 轮 SingleChoice“请选择 CAN 通讯波特率”：UIA 选择 500 kbps，提交后同一 TaskId 进入第 2 轮 WaitingForUser。
+- 第 2 轮 TextInput“补充冷却请求初始值/边界”：输入“初始化输出0%，传感器无效时请求0%并禁止驱动。”，提交后进入结构化 Form。
+- 第 3 轮 Form：动态显示 Number“电芯过温阈值（°C）”、SingleChoice ComboBox“安全等级”（ASIL B/QM）、MultipleChoice 三个 CheckBox“故障恢复条件”、可选 Date“计划验证日期”。空提交显示“‘电芯过温阈值（°C）’为必填字段。”；填写 55.5、选择 ASIL B、勾选两项恢复条件、填 2027-01-15 后提交成功，消息记录为标题文本。
+- 第 4 轮 MultipleChoice“选择本次导入关注的候选范围”：勾选热管理控制/故障诊断与降级，提交后任务 Completed；结果摘要/候选需求 JSON/报告成果可见；任务列表 3 个任务。
+- 应用两次重启后：已完成任务及消息/成果保留；等待中的 Form 重新显示，重新填写后成功提交并完成（证明等待交互与应用重启恢复）。
+
+3. AI 建模（新任务 2）
+- 选择“AI 建模方案与模拟生成 · v1.0.0”，创建并启动 → SingleChoice“请选择模型生成方式”；选择子系统引用提交。
+- 进入 Confirmation“确认建模方案”：界面显示建模步骤与确认/拒绝；点击确认。
+- 进入 WaitingForApproval；右侧工具记录 Simulink Adapter（首期模拟器）PendingApproval · 等待审批；无成果。
+- 点击“批准并继续” → 工具 Succeeded · 已获人工批准；任务 Completed；成果 File BatteryThermalController.simulated-model.json、Report 建模检查报告.md、StructuredData model-result.json；右侧警告明确未调用 MATLAB/Simulink、未产生真实 .slx。
+- 数据目录 artifacts/<taskId>/<artifactId>/ 中实际文件存在；截图/消息/工具记录证实审批与执行顺序。
+- 重启后建模任务与需求任务仍显示完成状态及全部成果；打开内嵌面板示例宿主（AI_HUMAN_COLLAB_EMBED_TASK_ID）真实显示已完成需求任务的消息/状态/结果。
+
+4. 主题
+- 点击“切换主题”即时变深色，文本/背景/消息气泡/按钮/面板全部切换；发现初始 ComboBox 深色下白底白字不可读，改用共享主题化 InputCombo 模板（含 ComboBoxItem 样式）后再次启动/切换验证可读（截图 12-workspace-dark-theme.png）。表单 ComboBox 使用同一模板。
+
+5. 其他调试修复
+- OptionItemViewModel 补 ToString()=>Title，修复自定义 ComboBox 下拉项 UIA 名称显示为 CLR 类型名并改善可访问性。
+- MessageItemViewModel 对 Assistant JSON 内容进行可读缩进并保留中文，对 ToolResult 在聊天气泡仅显示摘要行（完整 payload 持久化在工具调用/成果记录中）。
+- 需求策略 MaxQuestionsPerRun 从 3 调为 5 以容纳四类交互问题（SingleChoice/TextInput/Form/MultipleChoice）。
+
+6. 局限
+- UI 自动化通过 UIA，不是物理鼠标/键盘输入；未测触摸、屏幕阅读器、其它 DPI/多显示器、Windows 11。
+- 真实 tokenhub Profile 未在 UI 完成端到端流程；完整 UI 流程使用 offline 脚本 Provider。真实 Provider 的单次调用另见 live-provider-probe.txt 与 live-provider-smoke-20261228.log。
+- 未对所有未完成态截图；暂停/恢复/取消及恢复中断由自动化测试覆盖。
+- 配置同步后没有用真实 tokenhub Profile 重走 UI 多轮流程，也没有重拍截图；独立 live 测试（Debug/Release 52/52）与直接 HTTP 探针验证了新模型/环境变量可用。

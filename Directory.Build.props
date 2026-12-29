@@ -1,0 +1,18 @@
+<Project>
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <Deterministic>true</Deterministic>
+    <DebugType>portable</DebugType>
+    <Product>AI.HumanCollaboration</Product>
+    <Company>EngineeringToolbox</Company>
+    <Version>1.0.0</Version>
+    <Authors>EngineeringToolbox</Authors>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Avoid ambiguity with System.Threading.Tasks.TaskStatus (pulled in by ImplicitUsings). -->
+    <Using Include="AI.HumanCollaboration.Abstractions.Common.TaskStatus" Alias="TaskStatus" />
+  </ItemGroup>
+</Project>

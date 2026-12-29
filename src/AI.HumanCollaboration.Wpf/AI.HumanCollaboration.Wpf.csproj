@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>AI.HumanCollaboration.Wpf</RootNamespace>
+    <AssemblyName>AI.HumanCollaboration.Wpf</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AI.HumanCollaboration.Abstractions\AI.HumanCollaboration.Abstractions.csproj" />
+    <ProjectReference Include="..\AI.HumanCollaboration.Core\AI.HumanCollaboration.Core.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+</Project>
